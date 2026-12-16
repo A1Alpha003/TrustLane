@@ -1,0 +1,232 @@
+TrustLane regression run - build: hardened - api: http://127.0.0.1:4100 - 2026-12-16T16:53:39.905Z
+Node v22.22.3. Fresh database, schema + seed, synthetic accounts only.
+Legend: each check is named after the ATTACK (or the legitimate flow) it exercises. PASS means the build behaved
+as expected for a hardened build: the attack is BLOCKED and legitimate flows WORK. FAIL means it did not.
+
+=== AVAILABILITY: non-numeric / out-of-range :id must not crash the process ===
+  GET /jobs/abc -> HTTP 400 {"error":"invalid id: must be a positive integer"}
+  [PASS] AVAIL: GET /jobs/abc returns 400  -> HTTP 400
+  GET /contracts/abc -> HTTP 400 {"error":"invalid id: must be a positive integer"}
+  [PASS] AVAIL: GET /contracts/abc returns 400  -> HTTP 400
+  GET /users/abc -> HTTP 400 {"error":"invalid id: must be a positive integer"}
+  [PASS] AVAIL: GET /users/abc returns 400  -> HTTP 400
+  GET /jobs/1.5 -> HTTP 400 {"error":"invalid id: must be a positive integer"}
+  [PASS] AVAIL: GET /jobs/1.5 returns 400  -> HTTP 400
+  GET /jobs/-1 -> HTTP 400 {"error":"invalid id: must be a positive integer"}
+  [PASS] AVAIL: GET /jobs/-1 returns 400  -> HTTP 400
+  GET /jobs/99999999999 -> HTTP 400 {"error":"invalid id: must be a positive integer"}
+  [PASS] AVAIL: GET /jobs/99999999999 returns 400  -> HTTP 400
+  GET /files/abc/meta -> HTTP 400 {"error":"invalid id: must be a positive integer"}
+  [PASS] AVAIL: GET /files/abc/meta returns 400  -> HTTP 400
+  GET /disputes/abc/evidence -> HTTP 400 {"error":"invalid id: must be a positive integer"}
+  [PASS] AVAIL: GET /disputes/abc/evidence returns 400  -> HTTP 400
+  GET /agencies/abc/wallet -> HTTP 400 {"error":"invalid id: must be a positive integer"}
+  [PASS] AVAIL: GET /agencies/abc/wallet returns 400  -> HTTP 400
+  GET /health after the bad requests -> HTTP 200
+  [PASS] AVAIL: process still up after bad ids (/health 200)  -> HTTP 200
+
+=== V01: weak secret / logout / refresh-token lifetime ===
+  forged admin token (secret 'trustlane123') on GET /admin/users -> HTTP 401 {"error":"invalid token"}
+  [PASS] V01: token forged with the old weak secret  -> HTTP 401
+  logout then replay the same access token -> HTTP 401 {"error":"token revoked - please log in again"}
+  [PASS] V01: access token replayed after logout  -> HTTP 401
+  refresh with token -> HTTP 200; reuse SAME refresh token -> HTTP 401
+  [PASS] V01: refresh token is single-use  -> 200/401
+  new refresh token stored with expires_at = created_at + 30 days (JWT_REFRESH_TTL)
+  [PASS] V01: refresh token row carries expires_at from JWT_REFRESH_TTL  -> 30 days
+  same token after back-dating it past its expiry -> HTTP 401 {"error":"invalid refresh token"}
+  [PASS] V01: expired refresh token rejected  -> HTTP 401
+
+=== V02: reset token exposure + account enumeration ===
+  forgot-password response -> HTTP 200 {"ok":true}
+  [PASS] V02: reset token not returned in the response  -> {"ok":true}
+  register EXISTING email -> HTTP 201 {"ok":true,"message":"If this email can be registered, the account is ready. Please log in."}
+  register NEW email      -> HTTP 201 {"ok":true,"message":"If this email can be registered, the account is ready. Please log in."}
+  [PASS] V02: register response identical for existing vs new email  -> identical
+  login unknown email -> HTTP 401 {"error":"invalid email or password"};  login wrong password -> HTTP 401 {"error":"invalid email or password"}
+  [PASS] V02: login error identical for unknown email vs wrong password  -> identical
+  login timing (median of 5): unknown email 711 ms vs known email+wrong password 703 ms (ratio 1.01)
+  [PASS] V02: login timing similar for unknown vs known email (ratio 0.5-2.0)  -> ratio 1.01
+
+=== V03: object-level authorisation (BOLA) incl. requireParty on write routes ===
+  Freelancer2 (not a party) GET /contracts/1 -> HTTP 403 {"error":"not a party to this contract"}
+  [PASS] V03: non-party reads contract 1  -> HTTP 403
+  Freelancer2 POST /contracts/1/messages -> HTTP 403 {"error":"not a party to this contract"}
+  [PASS] V03: non-party posts a message  -> HTTP 403
+  Freelancer2 POST /disputes/1/evidence -> HTTP 403 {"error":"not a party to this contract"}
+  [PASS] V03: non-party adds dispute evidence  -> HTTP 403
+  Freelancer2 POST /disputes/milestones/3/dispute (Client1's FUNDED milestone) -> HTTP 403 {"error":"not a party to this contract"}
+  [PASS] V03: non-party opens a dispute  -> HTTP 403
+  Client2 (not a party) POST /milestones/3/refund -> HTTP 403 {"error":"only the contract's client may do this"}
+  [PASS] V03: another client force-refunds Client1's milestone  -> HTTP 403
+  parties: client1 message 201, free1 message 201, free1 evidence on dispute 1 201
+  [PASS] V03: contract parties can still message and add evidence  -> 201/201/201
+
+=== V04: function-level authorisation (BFLA) ===
+  Freelancer2 PATCH /admin/fees {feeBps:9000} -> HTTP 403 {"error":"forbidden"}
+  [PASS] V04: non-admin changes the platform fee  -> HTTP 403
+
+=== V05: context-based access control ===
+  Manager2 GET /agencies/1/wallet -> HTTP 403 {"error":"not your agency"}
+  [PASS] V05: manager reads a rival agency's wallet  -> HTTP 403
+  Arbitrator2 (unassigned) GET /disputes/1/evidence -> HTTP 403 {"error":"you are not the arbitrator assigned to this dispute"}
+  [PASS] V05: unassigned arbitrator reads dispute evidence  -> HTTP 403
+  Arbitrator2 (no dispute on contract 1) GET /contracts/1/messages -> HTTP 403
+  [PASS] V05: unassigned arbitrator reads contract chat  -> HTTP 403
+  [PASS] V05: assigned arbitrator can still read its evidence  -> HTTP 200
+
+=== V06: mass assignment + excessive data exposure ===
+  fresh freelancer PATCH /me {role:admin} -> HTTP 400 {"error":"only fullName and bio may be updated","detail":[{"code":"unrecognized_keys","keys":["role"],"path":[],"message":"Unrecognized key(s) in object: 'role'"}]}
+  [PASS] V06: self-promotion via PATCH /me  -> HTTP 400
+  GET /users/2 -> HTTP 200 {"id":2,"full_name":"Ayesha Client","role":"client"}
+  [PASS] V06: GET /users/:id leaks password_hash  -> id,full_name,role
+  [PASS] V06: legitimate profile update still works  -> HTTP 200
+
+=== V07: SQL injection in job search ===
+  UNION payload -> HTTP 200, rows 0, bcrypt hashes leaked: 0
+  [PASS] V07: UNION-based dump of users table  -> 0 hashes
+  [PASS] V07: normal search still works  -> 1 rows
+
+=== V08: stored XSS + security headers + plain-text round trip ===
+  POST <img src=x onerror=...>hi -> HTTP 201 {"id":3,"contract_id":1,"sender_id":4,"body":"hi","created_at":"2026-12-16T16:54:06.660Z","body_html":"hi"}
+  [PASS] V08: markup/event handler stored  -> hi
+  plain text in : Price: 5 < 7 && 9 > 3, "Tom & Jerry" it's fine
+  plain text out: Price: 5 < 7 && 9 > 3, "Tom & Jerry" it's fine   | body_html: Price: 5 &lt; 7 &amp;&amp; 9 &gt; 3, &quot;Tom &amp; Jerry&quot; it&#39;s fine
+  [PASS] V08: characters < > & " ' round-trip unchanged  -> identical
+  [PASS] V08: body_html is HTML-encoded on output  -> Price: 5 &lt; 7 &amp;&amp; 9 &gt; 3, &quot;Tom &amp; Jerry&quot; it&#39;s fine
+  Content-Security-Policy: default-src 'none';frame-ancestors 'none';base-uri 'none';form-action 'none'
+  X-Content-Type-Options: nosniff  X-Frame-Options: SAMEORIGIN  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  [PASS] V08: helmet security headers incl. CSP present  -> default-src 'none';frame-ancestors 'none';base-uri 'none';form-action 'none'
+
+=== V09 / V10: CSRF header + CORS ===
+  state-changing POST without X-Requested-With -> HTTP 403 {"error":"missing anti-CSRF header"}
+  [PASS] V09: POST without anti-CSRF header is processed  -> HTTP 403
+  GET /me with Origin: https://evil.example -> HTTP 403, ACAO=null, ACAC=null, body {"error":"origin not allowed by CORS policy"}
+  [PASS] V10: disallowed Origin  -> HTTP 403
+  preflight OPTIONS from evil origin -> HTTP 403
+  [PASS] V10: disallowed preflight returns 403 (not 500)  -> HTTP 403
+  GET /me with allowed Origin http://localhost:5173 -> HTTP 200, ACAO=http://localhost:5173
+  [PASS] V10: allow-listed origin still works  -> HTTP 200
+
+=== V11: file upload ===
+  upload evil.php (claimed image/png) -> HTTP 415 {"error":"file type not allowed"}
+  [PASS] V11: PHP file accepted  -> HTTP 415
+  upload ../../evil-traversal.html -> HTTP 415 {"error":"file type not allowed"}
+  [PASS] V11: HTML file with traversal name accepted  -> HTTP 415
+  upload real.png -> HTTP 201 {"id":1,"milestone_id":1,"uploader_id":2,"original_name":"real.png","mime":"image/png","size_bytes":"68","visibility":"contract","created_at":"2026-12-16T16:54:06.951Z"}
+  [PASS] LEGIT: upload a real PNG deliverable  -> HTTP 201
+  [PASS] V11: server storage path not returned to the client  -> id,milestone_id,uploader_id,original_name,mime,size_bytes,visibility,created_at
+  party downloads it -> HTTP 200, Content-Disposition: attachment; filename="real.png"
+  [PASS] LEGIT: contract party downloads the deliverable  -> HTTP 200
+  [PASS] V03: non-party downloads the deliverable  -> HTTP 403
+  upload an 11 MB file -> HTTP 413 {"error":"file too large (max 10 MB)"}
+  [PASS] V11: oversized upload refused with 413 (not 500)  -> HTTP 413
+
+=== CHAIN B: stored XSS -> stolen Arbitrator token -> unassigned evidence + rigged resolution (V08 -> V01 -> V05) ===
+  step 1 Freelancer1 plants payload in contract 1 chat -> stored body: please review
+  step 1 response CSP: default-src 'none';frame-ancestors 'none';base-uri 'none';form-action 'none'
+  step 2 victim Arbitrator2 (not assigned) opens contract 1 chat -> HTTP 403; payload delivered: false
+  step 3 attacker now replays Arbitrator2's exfiltrated bearer token (simulated by using it directly):
+         GET /disputes/1/evidence (unassigned) -> HTTP 403 {"error":"you are not the arbitrator assigned to this dispute"}
+         POST /disputes/1/resolve (unassigned) -> HTTP 403 {"error":"you are not the arbitrator assigned to this dispute"}
+  [PASS] CHAIN-B: chain broken at step 1 (markup stripped, CSP) and at steps 2-4 (403)  -> stored-markup=false, delivered=false, evidence 403, resolve 403
+
+=== V12: escrow race, double-accept, release->dispute->refund double spend ===
+  milestone 2 fund -> HTTP 200 {"id":2,"state":"FUNDED"}
+  milestone 2 submit -> HTTP 200 {"id":2,"state":"SUBMITTED"}
+  milestone 2 approve -> HTTP 200 {"id":2,"state":"APPROVED"}
+  release attempt 1: HTTP 200 {"id":2,"state":"RELEASED","netCents":72000,"feeCents":8000}
+  release attempt 2: HTTP 409 {"error":"cannot release from state RELEASED, must be APPROVED"}
+  release attempt 3: HTTP 409 {"error":"cannot release from state RELEASED, must be APPROVED"}
+  release attempt 4: HTTP 409 {"error":"cannot release from state RELEASED, must be APPROVED"}
+  release attempt 5: HTTP 409 {"error":"cannot release from state RELEASED, must be APPROVED"}
+  release attempt 6: HTTP 409 {"error":"cannot release from state RELEASED, must be APPROVED"}
+  release attempt 7: HTTP 409 {"error":"cannot release from state RELEASED, must be APPROVED"}
+  release attempt 8: HTTP 409 {"error":"cannot release from state RELEASED, must be APPROVED"}
+  freelancer balance 0 -> 72000 after 8 concurrent releases (one release = 72000)
+  [PASS] V12: 8 concurrent releases of one milestone  -> 1 succeeded, credited 72000
+  client1 disputes RELEASED milestone 2 -> HTTP 409 {"error":"cannot open a dispute from state RELEASED, must be FUNDED or SUBMITTED"}
+  [PASS] V12: dispute on a RELEASED milestone  -> HTTP 409
+  client1 refunds milestone 2 -> HTTP 409 {"error":"cannot refund from state RELEASED"}
+  [PASS] V12: refund of an already-released milestone (double spend)  -> HTTP 409, client +0
+  two concurrent accepts of proposal 2 -> HTTP 201 / HTTP 409
+  [PASS] V12: one proposal accepted twice (duplicate contract)  -> 1 contracts
+  client refunds a SUBMITTED milestone -> HTTP 409 {"error":"cannot refund from state SUBMITTED: open or wait for a dispute resolution"}
+  [PASS] V12: client cannot self-refund delivered (SUBMITTED) work  -> HTTP 409
+  client refunds own FUNDED (undelivered) milestone 3 -> HTTP 200 {"id":3,"state":"REFUNDED","refundedCents":5000}
+  [PASS] LEGIT: client refunds own FUNDED milestone  -> HTTP 200
+
+=== M7 / V03 / V12: dispute lifecycle by a party (assignment, evidence, resolution) ===
+  free1 (party) opens dispute on FUNDED milestone 5 -> HTTP 201 {"id":2,"milestone_id":5,"opened_by":4,"arbitrator_id":9,"reason":"client unresponsive","status":"OPEN","resolution":null,"created_at":"2026-12-16T16:54:08.163Z"}
+  [PASS] LEGIT: party opens a dispute on a FUNDED milestone  -> HTTP 201
+  [PASS] M7: new dispute has an arbitrator assigned  -> arbitrator_id=9
+  [PASS] V12: second dispute on an already DISPUTED milestone  -> HTTP 409
+  [PASS] LEGIT: party adds evidence  -> HTTP 201
+  [PASS] M7: assigned (non-admin) arbitrator reads evidence  -> HTTP 200
+  [PASS] M7: assigned arbitrator can read the disputed contract chat  -> HTTP 200
+  [PASS] V05: other arbitrator resolves it  -> HTTP 403
+  assigned arbitrator resolves with outcome=refund -> HTTP 200 {"ok":true,"disputeId":2,"outcome":"refund","milestone":{"id":5,"state":"REFUNDED","refundedCents":6000}}; client balance +6000
+  [PASS] M7: assigned arbitrator resolves; escrow refunded exactly once  -> HTTP 200, +6000
+  [PASS] V12: resolving the same dispute twice  -> HTTP 409
+  [PASS] V12: client refunds after arbitrator already refunded  -> HTTP 409
+  admin reassigns dispute 3 to arbitrator 8 -> HTTP 200 {"id":3,"milestone_id":6,"arbitrator_id":8,"status":"OPEN"}
+  [PASS] M7: admin can (re)assign an arbitrator  -> HTTP 200
+  [PASS] M7: assigning a non-arbitrator is refused  -> HTTP 400
+  [PASS] V04: non-admin cannot assign arbitrators  -> HTTP 403
+
+=== V13: negative transfer + promo redemption ===
+  Client1 transfers -500000 to Client2 -> HTTP 400 {"error":"toUserId and a positive integer amountCents are required"}; Client1 balance 415000 -> 415000
+  [PASS] V13: negative transfer creates money  -> HTTP 400
+  redeem WELCOME10 #1 -> HTTP 200 {"ok":true,"creditedCents":1000}
+  redeem WELCOME10 #2 -> HTTP 409 {"error":"promo code already redeemed by this account"}
+  redeem WELCOME10 #3 -> HTTP 409 {"error":"promo code already redeemed by this account"}
+  [PASS] V13: same promo redeemed 3 times by one user  -> 200,409,409, credited 1000
+  6 CONCURRENT redemptions by Freelancer1 -> 200,409,409,409,409,409; credited 1000
+  [PASS] V13: 6 concurrent redemptions by one user  -> 1 succeeded
+  [PASS] LEGIT: positive transfer still works  -> HTTP 200
+
+=== LEDGER: withdrawal writes a ledger row ===
+  Client1 withdraws 1000 -> HTTP 201 {"id":1,"wallet_id":2,"amount_cents":"1000","status":"PENDING","created_at":"2026-12-16T16:54:09.963Z"}
+  [PASS] LEGIT: withdrawal  -> HTTP 201
+  matching ledger row: {"id":13,"wallet_id":2,"amount_cents":"-1000","kind":"WITHDRAWAL","ref":"withdrawal:1","created_at":"2026-12-16T16:54:09.963Z"}
+  [PASS] LEDGER: withdrawal has a matching ledger row  -> present
+
+=== CHAIN A: Freelancer -> Platform Admin (V06 -> V01 -> V04) ===
+  step 1 PATCH /me {role:admin} -> HTTP 400 {"error":"only fullName and bio may be updated","detail":[{"code":"unrecognized_keys","keys":["role"],"path":[],"message":"Unrecognized key(s) in object: 'role'"}]}
+  step 2 re-login, new token claims: {"sub":"14","tv":1,"iat":1797440052,"exp":1797440952}
+  step 3 approve withdrawal 2 with that token -> HTTP 403 {"error":"forbidden"}
+  step 3b GET /admin/users with that token -> HTTP 403
+  [PASS] CHAIN-A: chain broken at step 1 (role not assignable); steps 2-3 also fail  -> step1 400, step3 403, admin list 403
+
+=== CHAIN C: promo stacking -> fund own milestone -> race release -> dispute+refund -> withdraw (V13 -> V12) ===
+  attacker controls client mallory-client-mxqddnlt-4@trustlane.test (id 15) and freelancer mallory-free-mxqddnlt-5@trustlane.test (id 16); both start at 0
+  step 1 redeem WELCOME10 x3 -> 200,409,409; attacker client balance 1000
+  step 2 fund own 3000-cent milestone with promo money -> HTTP 402 {"error":"insufficient funds"}
+         (chain broken here; continuing with a 1000-cent milestone to test the remaining links: fund -> HTTP 200)
+  step 3 8 concurrent releases -> 200,409,409,409,409,409,409,409; attacker freelancer balance 900
+  step 4 dispute the RELEASED milestone -> HTTP 409; refund -> HTTP 409; attacker client balance 0
+  step 5 freelancer withdraws 900 -> HTTP 201
+  attacker put in 0 of their own money and now holds/withdrew 900 cents (legitimate maximum: one promo credit = 1000)
+  [PASS] CHAIN-C: chain broken at step 1 (promo 409) -> step 2 (402), and steps 3-4 also blocked; no money created  -> promo 200/409/409, releases 1/8, dispute 409, refund 409, attacker total 900
+
+=== LEGITIMATE FLOWS: register -> login -> agency -> job -> proposal -> contract -> milestone -> fund -> submit -> approve -> release -> upload -> message -> dispute -> withdrawal ===
+  [PASS] LEGIT: register + login (client and freelancer)  -> ids 17/18
+  [PASS] LEGIT: refresh token exchange  -> HTTP 200
+  [PASS] LEGIT: create agency  -> HTTP 201
+  [PASS] LEGIT: list own agency members  -> HTTP 200
+  [PASS] LEGIT: post job, propose, accept -> contract  -> 201/201/201
+  milestone 9: fund 200, upload 201, submit 200, approve 200, release 200; release body {"id":9,"state":"RELEASED","netCents":9000,"feeCents":1000}
+  [PASS] LEGIT: milestone fund -> upload -> submit -> approve -> release  -> {"fund":200,"upload":201,"submit":200,"approve":200,"release":200}
+  [PASS] V12: idempotent replay of the release  -> HTTP 409
+  [PASS] LEGIT: party sends a message  -> HTTP 201
+  [PASS] LEGIT: party opens a dispute on SUBMITTED work  -> HTTP 201
+  [PASS] LEGIT: freelancer withdraws earnings (9000)  -> HTTP 201
+
+=== LEDGER RECONCILIATION (balance change since seed vs SUM of ledger rows) ===
+  reconciliation (end of run): 20 wallets, 0 where balance change != SUM(ledger)
+  [PASS] LEDGER: every wallet reconciles with its ledger (end of run)  -> 0 mismatched
+
+/health at end of run -> HTTP 200
+  [PASS] AVAIL: process still up at end of the whole run  -> HTTP 200
+
+SUMMARY (hardened): 90/90 checks matched the expected hardened (blocked / working) outcome

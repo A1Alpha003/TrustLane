@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>TrustLane (vulnerable skeleton)</title>
+<style>body{font-family:system-ui,sans-serif;max-width:760px;margin:2rem auto;padding:0 1rem}input,button{padding:.4rem;margin:.2rem}pre{background:#f4f4f4;padding:.6rem;overflow:auto}.warn{background:#fff3cd;padding:.5rem;border:1px solid #e0c36a}</style></head>
+<body>
+<h1>TrustLane</h1>
+<p class="warn">Vulnerable build - educational, local use only. Skeleton UI (Phase 1).</p>
+<section id="login"><h2>Login</h2>
+<input id="email" placeholder="email" value="client1@trustlane.test"><input id="pw" type="password" placeholder="password" value="Password123!">
+<button onclick="login()">Login</button></section>
+<section id="app" style="display:none"><h2>Dashboard</h2>
+<button onclick="show('/me')">My profile</button><button onclick="show('/jobs')">Open jobs</button>
+<button onclick="show('/contracts')">My contracts</button><button onclick="show('/wallet')">My wallet</button>
+<button onclick="logout()">Logout</button><pre id="out"></pre></section>
+<script>
+const API='http://localhost:4000/api/v1'; let token=localStorage.getItem('tl_token');  // token kept in localStorage (planned XSS target)
+async function login(){const r=await fetch(API+'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:email.value,password:pw.value})});
+ const d=await r.json(); if(d.accessToken){token=d.accessToken;localStorage.setItem('tl_token',token);init();}else alert(d.error);}
+async function show(p){const r=await fetch(API+p,{headers:{Authorization:'Bearer '+token}});out.textContent=JSON.stringify(await r.json(),null,2);}
+function logout(){localStorage.removeItem('tl_token');token=null;init();}
+function init(){document.getElementById('login').style.display=token?'none':'block';document.getElementById('app').style.display=token?'block':'none';}
+init();
+</script></body></html>
