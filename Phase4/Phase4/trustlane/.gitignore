@@ -1,0 +1,5 @@
+node_modules/
+uploads/
+# real environment files hold secrets: never commit them; only the *.example templates are tracked
+.env*
+!.env*.example
