@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TrustLane - Phase 4 Individual Viva Preparation Guide</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm;
+    @bottom-left { content: "CY-351 Web Application Security | Phase 4 | TrustLane Individual Viva Prep"; font: 8pt Calibri, Arial, sans-serif; color: #555; }
+    @bottom-right { content: "Page " counter(page); font: 8pt Calibri, Arial, sans-serif; color: #555; } }
+  @page :first { @bottom-left { content: none; } @bottom-right { content: none; } }
+  body { font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.36; color: #111; }
+  h1 { font-size: 15pt; margin: 16pt 0 6pt; border-bottom: 1.5px solid #1f3b63; padding-bottom: 2pt; color: #1f3b63; page-break-after: avoid; }
+  h2 { font-size: 11.5pt; margin: 10pt 0 3pt; color: #1f3b63; page-break-after: avoid; }
+  p { margin: 3pt 0 5pt; text-align: justify; }
+  ul { margin: 2pt 0 6pt 16pt; padding: 0; } li { margin: 2pt 0; }
+  code { font-family: Consolas, "Courier New", monospace; font-size: 8.8pt; }
+  .q { margin: 8pt 0 2pt; font-weight: bold; page-break-after: avoid; }
+  .q .n { color: #1f3b63; }
+  .tag { display: inline-block; font-size: 8pt; font-weight: bold; color: #1f3b63; border: 1px solid #9aa7b8; border-radius: 3pt; padding: 0 3pt; margin-left: 4pt; }
+  .a { margin: 0 0 6pt 14pt; page-break-before: avoid; }
+  .a p { margin: 1pt 0 3pt; }
+  .files { border-left: 3px solid #1f3b63; background: #f1f4f9; padding: 4pt 8pt; margin: 4pt 0 8pt; font-size: 9.6pt; }
+  .cover { text-align: center; page-break-after: always; padding-top: 40mm; }
+  .cover .dept { font-size: 15pt; font-weight: bold; letter-spacing: .5pt; }
+  .cover .course { font-size: 13pt; margin-top: 4pt; }
+  .cover .title { font-size: 17pt; font-weight: bold; margin-top: 22mm; }
+  .cover .name { font-size: 30pt; font-weight: bold; color: #1f3b63; margin-top: 14mm; }
+  .cover .sub { font-size: 13pt; margin-top: 4pt; }
+  .cover .by { margin-top: 26mm; font-size: 12pt; line-height: 1.6; }
+  .break { page-break-before: always; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="dept">DEPARTMENT OF CYBER SECURITY</div>
+  <div class="course">Web Application Security<br>CY351<br>Mr. Ahmad Nawaz</div>
+  <div class="title">Phase 4 - Individual Viva Preparation Guide<br><span style="font-size:12pt;font-weight:normal">(internal team use, not a graded artefact)</span></div>
+  <div class="name">TrustLane</div>
+  <div class="sub">A Multi-Tenant Freelance Marketplace with Milestone Escrow</div>
+  <div class="by">Anas Zeeshan, Alyan Gulzar, Saad Bin Arif<br>231250, 231304, 231310<br>BSCYS-7-A<br>16/12/2026</div>
+</div>
+
+<h1>How to use this guide</h1>
+<p>Each viva is about 5-8 minutes and probes three things. (1) <b>Ownership:</b> can you open the code you own and explain what it does now, without re-reading it first? (2) <b>Design decisions:</b> why it was built this way and not another, including the trade-offs in Final Report Section 7. (3) <b>Depth:</b> can you reason about an edge case you have not rehearsed? Every member must also be able to explain their <b>reviewer area</b> from the Scope Pack and the frontend/CSP design.</p>
+<p>Each member has 10 questions with a model answer. The answers describe the shipped v1.0-final code; file names and line-level details are given so you can open them in the viva. Practise each answer out loud in under 45 seconds. If you do not know something, say so and reason towards an answer. Examiners probe confident wrong answers harder than honest uncertainty followed by sound reasoning.</p>
+<table style="border-collapse:collapse;width:100%;font-size:9.5pt;margin:6pt 0">
+<tr style="background:#e3e9f2"><th style="border:1px solid #9aa7b8;padding:3pt;text-align:left">Member</th><th style="border:1px solid #9aa7b8;padding:3pt;text-align:left">Primary ownership</th><th style="border:1px solid #9aa7b8;padding:3pt;text-align:left">Reviewer area</th></tr>
+<tr><td style="border:1px solid #9aa7b8;padding:3pt">Anas Zeeshan (Lead), 231250</td><td style="border:1px solid #9aa7b8;padding:3pt">Auth and sessions, admin and audit, CORS/CSRF, repository hygiene</td><td style="border:1px solid #9aa7b8;padding:3pt">Wallet and ledger</td></tr>
+<tr><td style="border:1px solid #9aa7b8;padding:3pt">Alyan Gulzar, 231304</td><td style="border:1px solid #9aa7b8;padding:3pt">Contracts, milestones, disputes, wallet/escrow ledger, business logic</td><td style="border:1px solid #9aa7b8;padding:3pt">Auth and API authorisation</td></tr>
+<tr><td style="border:1px solid #9aa7b8;padding:3pt">Saad Bin Arif, 231310</td><td style="border:1px solid #9aa7b8;padding:3pt">Frontend, files, messaging, Docker, API testing and demo scripts</td><td style="border:1px solid #9aa7b8;padding:3pt">Contracts and milestones</td></tr>
+</table>
+
+<h2>Shared questions (any member)</h2>
+<p class="q">Why didn't you use DVWA, Juice Shop or WebGoat as your base?</p>
+<div class="a"><p>The Scope Pack commits to a self-designed domain. Our flaws are tied to our own business logic (the milestone state machine, agency tenancy, escrow), so a public app could not show domain-specific findings such as the escrow race or Chain C, and we would be defending someone else's code.</p></div>
+<p class="q">Walk me through Chain A, and say which single fix breaks it.</p>
+<div class="a"><p>(1) <code>PATCH /me {"role":"admin"}</code>: mass assignment (V06). (2) Log in again: the new JWT carries role=admin, and the vulnerable build trusts the claim without a database check (V01). (3) Use it on <code>POST /admin/withdrawals/:id/approve</code>, which has no role gate (V04). On the hardened build step 1 already fails with 400 (zod <code>.strict()</code> rejects the <code>role</code> key). Steps 2-3 also fail on their own: every request re-reads the role and token_version from the database, and the whole <code>/admin</code> router requires the admin role.</p></div>
+<p class="q">What changed between the Phase 3 draft and the final build, and how did you find it?</p>
+<div class="a"><p>We re-ran our PoCs on a <i>fresh</i> database and read the code against the report. Three claims were false: the promo UNIQUE constraint was not shipped, a released milestone could be disputed and refunded (paid twice), and <code>GET /jobs/abc</code> crashed the API. All are fixed, and <code>poc/draft_build_defects.txt</code> records the original behaviour.</p></div>
+<p class="q">What does your AI-use disclosure cover, and what did you personally review?</p>
+<div class="a"><p>Appendix 11.2 names the tool, its purpose and the files it touched. Be ready to name the files in your own area that you reviewed, re-ran and could rewrite from scratch. This question most often exposes an unprepared answer.</p></div>
+
+<h1 class="break">Anas Zeeshan (Lead) - 231250</h1>
+<div class="files">Open and narrate: <code>backend-hardened/src/routes/auth.js</code>, <code>middleware/auth.js</code>, <code>config.js</code>, <code>server.js</code> (helmet, CORS, CSRF block), <code>ratelimit.js</code>, <code>routes/admin.js</code>. Reviewer area: <code>routes/wallet.js</code>, <code>escrow.js</code>. Repository: <code>.gitignore</code>, <code>.env*.example</code>.</div>
+
+<p class="q"><span class="n">A1.</span> An admin changes a user's role. What happens to that user's existing tokens, step by step?</p>
+<div class="a"><p><code>admin.js</code> runs <code>UPDATE users SET role = $1, token_version = token_version + 1</code>. The user's access token still carries the old <code>tv</code> claim. On the next request <code>middleware/auth.js</code> verifies the signature (HS256 only), reads the current <code>role</code> and <code>token_version</code> from the database, and returns 401 "token revoked - please log in again" because <code>tv</code> no longer matches. The token dies on its next use, not when its 15-minute lifetime ends, and the role used for authorisation always comes from the database, not from the token.</p></div>
+
+<p class="q"><span class="n">A2.</span> Why a token_version counter rather than the Redis denylist your Scope Pack proposed?</p>
+<div class="a"><p>A per-user integer needs no extra infrastructure and is easy to verify: one database read per request, which we already do to load the role. The trade-off is granularity: bumping it revokes <i>all</i> of that user's sessions, not one. That fits our threat model, where any compromised token is treated as a full-account event, and logout, password reset and role changes all want "everything" anyway.</p></div>
+
+<p class="q"><span class="n">A3.</span> Describe the refresh-token lifecycle. What stops a stolen refresh token being replayed?</p>
+<div class="a"><p>Login issues 32 random bytes (hex) and stores only their SHA-256 hash with <code>expires_at = now() + JWT_REFRESH_TTL</code> (30 days by default). <code>POST /auth/refresh</code> runs one conditional statement: <code>UPDATE refresh_tokens SET revoked = true WHERE token = $1 AND revoked = false AND expires_at &gt; now() RETURNING user_id</code>, then issues a new pair. Because the check and the revocation are one statement, a token works exactly once even under concurrency. A replay after the owner has refreshed gets 401, and logout revokes every row and bumps token_version. The frontend runs only one refresh at a time for exactly this reason. The remaining weakness: if the attacker refreshes <i>first</i>, the owner is the one who gets 401. We do not yet detect reuse and kill the whole token family.</p></div>
+
+<p class="q"><span class="n">A4.</span> A classmate says the X-Requested-With check "isn't real CSRF protection". Defend it or concede.</p>
+<div class="a"><p>It is a recognised defence. A cross-site <code>&lt;form&gt;</code> or simple request cannot add a custom header, and a <code>fetch()</code> that adds one triggers a preflight, which our CORS allow-list refuses with 403. It also helps that our tokens travel in the Authorization header, not cookies, so a forged request has no credential at all. Concede the limit: it depends on CORS staying strict, and it would not be enough if we moved to cookie sessions. A signed double-submit token would remove that dependency (residual risk R1). Login and register are exempt because they create no state on an existing session; the UI sends the header anyway.</p></div>
+
+<p class="q"><span class="n">A5.</span> Why does a disallowed Origin now get 403, and is a request with no Origin header a hole?</p>
+<div class="a"><p>The cors <code>origin</code> callback in <code>server.js</code> now calls back with <code>httpError(403, ...)</code>. The draft passed a plain <code>Error</code>, which the error middleware turned into 500, so a security decision looked like a crash. No Origin (curl, server-to-server) is allowed because CORS is a browser control: it decides which <i>web pages</i> may read responses. A non-browser client can send anything anyway, and every protected route still needs a valid bearer token.</p></div>
+
+<p class="q"><span class="n">A6.</span> Show the weak-secret line, the line that replaced it, and how you keep real secrets out of git.</p>
+<div class="a"><p>Vulnerable: <code>backend/src/config.js</code>, <code>process.env.JWT_SECRET || 'trustlane123'</code>, a hard-coded fallback. Hardened: <code>backend-hardened/src/config.js</code> has no fallback, and if the secret is missing or shorter than 32 characters it logs FATAL and calls <code>process.exit(1)</code>. <code>JWT_REFRESH_TTL</code> is also parsed at startup, and an invalid value stops the server. Repository hygiene: <code>.gitignore</code> ignores <code>.env*</code> but un-ignores <code>!.env*.example</code>, so only templates are tracked. The final package also removed a stray <code>.env.hardened</code> that held a real-looking secret, and a duplicate nested zip. If a secret were ever committed, rotate it first (removing it from history does not un-leak it), then purge it from history.</p></div>
+
+<p class="q"><span class="n">A7.</span> How did you close account enumeration (V02) on register and login?</p>
+<div class="a"><p>Register returns the same 201 body, <code>REGISTER_RESPONSE</code>, whether or not the email exists, uses <code>INSERT ... ON CONFLICT DO NOTHING</code> and always runs bcrypt. Login compares unknown emails against <code>DUMMY_HASH</code>, so both failure paths cost one bcrypt comparison and return the same message. Our harness measured a timing ratio of about 1.0 (it was 0.03 before). The honest limit is that the timing is equalised, not proven constant (R8), and a new user no longer learns their id from register (R14).</p></div>
+
+<p class="q"><span class="n">A8.</span> What are the rate limits, and what is their weakness?</p>
+<div class="a"><p>In <code>ratelimit.js</code>, per IP: login 8 per 15 minutes, forgot-password 5 per hour, reset 10 per 15 minutes, register 20 per hour, withdrawals 10 per hour. Each can be overridden by an environment variable (for example <code>LOGIN_RATE_MAX</code>). The proof at production limits is <code>poc/v14_rate_limit_proof.txt</code>: 8 times 401, then 429. Weaknesses: counters are in memory per process (several instances multiply the limit, a restart resets it, R2), and a shared office IP can be locked out. Our own harness hit this, which is the Section 7.1 trade-off.</p></div>
+
+<p class="q"><span class="n">A9.</span> <span class="tag">Reviewer: wallet and ledger</span> How does a transfer avoid double spending and deadlock?</p>
+<div class="a"><p><code>wallet.js POST /transfer</code>: zod requires a positive integer amount and recipient id, and self-transfer is refused. Inside one transaction both wallets are locked with <code>SELECT ... WHERE user_id = ANY($1) ORDER BY id FOR UPDATE</code>. Locking in a fixed id order means two opposite transfers cannot each hold one lock and wait for the other. The balance check happens after the lock (402 if insufficient), then both balances change and two ledger rows (<code>TRANSFER_OUT</code> and <code>TRANSFER_IN</code>) are written in the same transaction. The database CHECK <code>balance_cents &gt;= 0</code> is a final backstop. The proof of integrity is reconciliation: every wallet's balance change equals <code>SUM(ledger)</code>, which is why withdrawals now write a ledger row too (FIX-LEDGER).</p></div>
+
+<p class="q"><span class="n">A10.</span> <span class="tag">Frontend</span> Why does the UI keep the access token in memory and the refresh token in sessionStorage, and not localStorage or a cookie?</p>
+<div class="a"><p>Memory keeps the access token, the one that actually authorises calls, out of any storage another script or tab could read, and it disappears on reload. sessionStorage lets a reload of the same tab continue the session via one refresh, and the token dies when the tab closes. localStorage would persist across tabs and restarts. A cookie would be sent automatically, which brings back CSRF. The page uses <code>credentials: 'omit'</code>, so there is no ambient credential. What protects sessionStorage is the page's CSP: only the hash-pinned inline script can run (R6).</p></div>
+
+<h1 class="break">Alyan Gulzar - 231304</h1>
+<div class="files">Open and narrate: <code>backend-hardened/src/routes/contracts.js</code> (fund, submit, approve, release, refund), <code>escrow.js</code>, <code>routes/disputes.js</code>, <code>routes/wallet.js</code> (promo), <code>db.js</code> (<code>withTransaction</code>), <code>db/02-hardened.sql</code>. Reviewer area: <code>access.js</code>, <code>middleware/auth.js</code>, <code>http.js</code>.</div>
+
+<p class="q"><span class="n">B1.</span> Explain the race in the vulnerable <code>/milestones/:id/release</code>. Which operations were not atomic?</p>
+<div class="a"><p>The handler (1) read the milestone and checked its state was not RELEASED, (2) waited (a deliberate delay that makes the race reproducible), (3) credited the freelancer and (4) set the state to RELEASED. Concurrent requests all pass step 1 before any reaches step 4: a time-of-check to time-of-use gap. In our demo, 5 releases paid 360,000 instead of 72,000. A window of a few milliseconds is enough in production; the delay only makes it reliable to demonstrate.</p></div>
+
+<p class="q"><span class="n">B2.</span> How does the hardened release close that gap?</p>
+<div class="a"><p>Everything runs in <code>db.withTransaction</code>. <code>requireParty(..., {forUpdate: true, side: 'client'})</code> reads the milestone with <code>SELECT ... FOR UPDATE</code>, which locks the row. A second transaction asking for the same lock waits until the first commits. By then the state is RELEASED, so its check (<code>state !== 'APPROVED'</code>) fails with 409. The money movement is in <code>escrow.releaseToFreelancer</code>: fee, credit, one <code>ESCROW_RELEASE</code> ledger row, terminal state, all in the same transaction. An optional <code>Idempotency-Key</code> makes a retried request return 409 instead of a second attempt.</p></div>
+
+<p class="q"><span class="n">B3.</span> Exactly one of five concurrent releases succeeds. Which one, and does it matter?</p>
+<div class="a"><p>Whichever transaction gets the row lock first, which is non-deterministic (in our demo it was attempt 1; in other runs it varies). The demo therefore checks the balance (exactly 72,000), not a particular attempt. The property we need is "exactly once", not fairness.</p></div>
+
+<p class="q"><span class="n">B4.</span> Why a UNIQUE constraint for promo codes instead of checking "already redeemed?" in code? And why is it in <code>02-hardened.sql</code>?</p>
+<div class="a"><p>Check-then-insert has the same TOCTOU race as V12: two requests both see "not redeemed" and both insert. <code>UNIQUE(promo_id, user_id)</code> is enforced by PostgreSQL atomically, so the second insert fails with 23505, the transaction rolls back (no credit, no ledger row), and the route returns 409. Six concurrent redemptions give one credit. It lives in <code>db/02-hardened.sql</code> because <code>db/schema.sql</code> is shared with the vulnerable build, which must still reproduce V13. The first Phase 3 draft <i>claimed</i> the constraint but never shipped it; a fresh install exposed this. It is also why the live demo no longer adds the constraint itself: doing so had hidden the missing constraint.</p></div>
+
+<p class="q"><span class="n">B5.</span> What was the release-dispute-refund double spend, and how is it closed?</p>
+<div class="a"><p>In the draft, a client could dispute a milestone that was already RELEASED and then refund it, so the freelancer kept the payout and the client got the money back (Chain C used this). Now <code>DISPUTABLE = ['FUNDED', 'SUBMITTED']</code>, the client may refund only FUNDED (undelivered) escrow, and RELEASED and REFUNDED are terminal. Every exit from escrow goes through the two helpers in <code>escrow.js</code>, so each path writes exactly one ledger row and one terminal state.</p></div>
+
+<p class="q"><span class="n">B6.</span> Walk through dispute resolution. Who can resolve, and what stops it settling twice?</p>
+<div class="a"><p>When a dispute is opened it is assigned automatically to the arbitrator with the fewest open disputes (ties by lowest id); an admin can reassign with <code>PATCH /admin/disputes/:id/arbitrator</code>. <code>POST /disputes/:id/resolve</code> requires <code>outcome</code> 'refund' or 'release' and a resolution text. Inside one transaction it locks the dispute and milestone, checks that the caller is the assigned arbitrator (or an admin) and that the dispute is still OPEN, then calls <code>refundToClient</code> or <code>releaseToFreelancer</code>. A second resolve returns 409 "dispute already resolved", which we also saw through the UI.</p></div>
+
+<p class="q"><span class="n">B7.</span> Why can't a client refund a SUBMITTED milestone any more? Isn't that a usability loss?</p>
+<div class="a"><p>Yes, deliberately (Section 7.4, R11). Once the freelancer has delivered, a self-refund would let the client take the work and the money. Delivered or disputed money leaves escrow only through approve-and-release or the arbitrator. The cost is that a client whose freelancer goes silent after submitting must open a dispute instead of refunding instantly.</p></div>
+
+<p class="q"><span class="n">B8.</span> How do you prove that no money was created or lost across a whole test run?</p>
+<div class="a"><p>By ledger reconciliation in <code>poc/verify.js</code>: for every wallet, the balance change since the seed must equal <code>SUM(ledger_entries.amount_cents)</code>. After the hardened run, 20 of 20 wallets reconcile. On the vulnerable build 4 wallets did not, because withdrawals moved money without a ledger row. That gap is what made Chain C invisible except by reconciliation, and FIX-LEDGER closes it.</p></div>
+
+<p class="q"><span class="n">B9.</span> <span class="tag">Reviewer: auth and API authorisation</span> What does <code>requireParty()</code> do, and why one shared helper?</p>
+<div class="a"><p>It takes exactly one of <code>contractId</code>, <code>milestoneId</code> or <code>disputeId</code>, walks up to the contract (404 if any step is missing) and decides whether the caller is its client or freelancer. Options: <code>side</code> requires one particular side (refund, release: client only), <code>allowRoles</code> lets admins (or assigned arbitrators for chat) through, and <code>forUpdate</code> locks the rows inside a transaction. It returns 403 "not a party to this contract". In the draft each route copied its own inline check, and four write routes had none at all. A shared helper makes the rule one function to review. The remaining risk is a new route that forgets to call it (R9). A small trade-off: 404 before 403 tells a logged-in user that an id exists, which we accept because ids are sequential anyway.</p></div>
+
+<p class="q"><span class="n">B10.</span> Why did <code>GET /jobs/abc</code> crash the whole server, and how is that fixed for every route?</p>
+<div class="a"><p>Express 4 does not await async handlers. The Postgres error (<code>22P02</code>, invalid integer input) became an unhandled promise rejection, and Node exits on those, so one request took the API down for everyone. Fixes: every handler is wrapped in <code>asyncHandler()</code>, which forwards rejections to the error middleware; <code>validateIds()</code> registers <code>router.param</code> checks so every <code>:id</code> must be a positive int4 (400 otherwise); and the error middleware maps Postgres input errors to 400 and anything unknown to a generic 500. Our harness sends nine malformed ids and confirms <code>/health</code> is still 200 afterwards.</p></div>
+
+<h1 class="break">Saad Bin Arif - 231310</h1>
+<div class="files">Open and narrate: <code>frontend/index.html</code>, <code>frontend/update-csp.js</code>, <code>backend-hardened/src/routes/files.js</code>, <code>routes/messages.js</code>, <code>docker-compose.hardened.yml</code>, <code>demo/live_demo.sh</code>, <code>poc/verify.js</code>. Reviewer area: <code>routes/contracts.js</code>.</div>
+
+<p class="q"><span class="n">C1.</span> Why check magic bytes instead of the MIME type or the extension?</p>
+<div class="a"><p>The client controls both the filename and the multipart Content-Type, so trusting either means trusting attacker input. <code>files.js</code> line 28, <code>const detected = await fromBuffer(req.file.buffer)</code>, reads the file's real signature before anything touches disk, and only png, jpeg, gif and pdf are allowed (415 otherwise). The file is then written under 16 random bytes plus the <i>detected</i> extension, so there is no original filename and no path traversal, and downloads are forced as attachments with the stored MIME type.</p></div>
+
+<p class="q"><span class="n">C2.</span> Why memory storage for uploads, and what does it cost?</p>
+<div class="a"><p>We must inspect the bytes before deciding to write. Disk storage would already have written the file. The cost is RAM per upload, so multer has <code>limits: { fileSize: 10 MB, files: 1 }</code>; without that, memory storage would be a denial-of-service risk. An oversized upload now gets 413 (MulterError mapped in <code>server.js</code>) instead of the draft's 500.</p></div>
+
+<p class="q"><span class="n">C3.</span> How are chat messages made safe, and why did you change the Phase 3 draft's approach?</p>
+<div class="a"><p><code>stripMarkup()</code> runs sanitize-html with no allowed tags or attributes, then decodes the five basic entities back, so the <i>raw</i> text is stored. Encoding happens on output: <code>body</code> is plain text for text rendering, and <code>body_html</code> is an HTML-escaped copy. The draft stored sanitize-html's entity-encoded output, so "1 &lt; 2 &amp; 3" came back as <code>1 &amp;lt; 2 &amp;amp; 3</code> and was double-encoded by any client that escaped again. Helmet's deny-all CSP on API responses is defence in depth. Limit (R13): text that looks like a tag is removed.</p></div>
+
+<p class="q"><span class="n">C4.</span> The Scope Pack promised React. Why is the frontend plain HTML/JavaScript?</p>
+<div class="a"><p>Four reasons (Final Report 6.5). A strict CSP is simple: one inline script and one inline style, pinned by hash. There is no bundler and none of the hundreds of dev packages a Vite toolchain adds. Every value goes through one builder, <code>h()</code>, using text nodes, and it throws on any <code>on*</code> attribute, so there is no <code>innerHTML</code> to audit (the same guarantee JSX escaping gives). One file can be reviewed in a viva. And time went to the Phase 3 corrections. The cost is no component model: re-rendering is manual and the router is hand-written.</p></div>
+
+<p class="q"><span class="n">C5.</span> Explain the page's CSP. What happens if someone edits the script and forgets the hash?</p>
+<div class="a"><p>The meta CSP is <code>default-src 'self'</code>; <code>script-src</code> and <code>style-src</code> are each a single <code>'sha256-...'</code> of the inline block; <code>connect-src</code> lists only the hardened (4100) and vulnerable (4000) API origins; <code>object-src</code>, <code>base-uri</code> and <code>form-action</code> are <code>'none'</code>. Change one character of the script without updating the hash and the browser refuses to run it, leaving a blank page with a CSP error in the console. <code>node frontend/update-csp.js</code> recomputes both hashes, and <code>--check</code> exits 1 if they are stale. Detail: it matches the real blocks at the start of a line, because the HTML comment at the top also mentions the &lt;script&gt; and &lt;style&gt; tags.</p></div>
+
+<p class="q"><span class="n">C6.</span> Reloading the page signed users out on the vulnerable build. Why, and how did you fix it without touching <code>backend/</code>?</p>
+<div class="a"><p>On reload the UI has only the refresh token, so it calls <code>/auth/refresh</code>. The hardened build returns a new access token and a new refresh token. The vulnerable build (V01, never rotates) returns only <code>accessToken</code>, and the old UI treated a missing <code>refreshToken</code> as failure and signed out. <code>backend/</code> must stay as designed, so the UI now keeps the refresh token it already has when none comes back. That is safe for the hardened build too, because it always returns one. The banner also comes from <code>/health</code> (green "Hardened", red "VULNERABLE") instead of a fixed "all 14 fixed" claim.</p></div>
+
+<p class="q"><span class="n">C7.</span> Why are V08 and V10 demonstrated with API PoCs and not through your UI?</p>
+<div class="a"><p>They are server flaws: the vulnerable API stores and returns markup unchanged, and reflects any Origin with credentials. Our UI renders all text with text nodes, so a stored <code>&lt;img onerror&gt;</code> shows as inert text even against the vulnerable build (we verified no element is created). Making the UI unsafe on purpose would show a UI bug, not the server finding. So the evidence is the stored payload in the API response and its delivery to an unassigned arbitrator (Chain B), and a request with <code>Origin: evil.example</code> whose response reflects that origin with <code>Allow-Credentials: true</code>. Guidelines section 6.3 also asks for API findings without a browser.</p></div>
+
+<p class="q"><span class="n">C8.</span> How do the two Docker stacks coexist, and how does the hardened schema get loaded?</p>
+<div class="a"><p>Vulnerable: API 4000, UI 5174, database 5432 (plus Redis 6379). Hardened: API 4100, UI 5173, database 5433, all bound to 127.0.0.1. <code>ALLOWED_ORIGINS=http://localhost:5173</code> must match the hardened UI port. The db container runs files in <code>/docker-entrypoint-initdb.d</code> in name order, <code>01-schema.sql</code> then <code>02-hardened.sql</code>, and <i>only on an empty volume</i>. After schema changes you need <code>docker compose -f docker-compose.hardened.yml down -v</code>. The API image runs the seed (which skips if users exist) and then the server.</p></div>
+
+<p class="q"><span class="n">C9.</span> What did you fix in <code>live_demo.sh</code>, and why must it exit non-zero?</p>
+<div class="a"><p>The first version hung: a bare <code>wait</code> also waited for the backgrounded API server. It now waits only for the curl PIDs it collected. The final version records every unexpected result and exits 1 (it also exits 1 if the database reset or a server start fails), so a demo that silently "passes" while broken is impossible. It stops only the server PID it started (a <code>trap</code> on exit), not every node process. It uses Node instead of Python and psql. It no longer adds the promo constraint itself: it loads <code>db/02-hardened.sql</code> like a real install, so the demo would catch a missing constraint instead of masking it. Verified: exit 0 on a fresh database, and exit 1 when the hardened port is taken.</p></div>
+
+<p class="q"><span class="n">C10.</span> <span class="tag">Reviewer: contracts and milestones</span> Walk the milestone state machine: who may trigger each transition?</p>
+<div class="a"><p>DRAFT to FUNDED: the contract's client, in a transaction that debits their wallet and writes an <code>ESCROW_FUND</code> ledger row. FUNDED to SUBMITTED: the freelancer, via the conditional <code>UPDATE ... WHERE state = 'FUNDED'</code>. SUBMITTED to APPROVED: the client, the same pattern. APPROVED to RELEASED: the client, locked, with the fee deducted. FUNDED to REFUNDED: the client only. FUNDED or SUBMITTED to DISPUTED: either party. DISPUTED to RELEASED or REFUNDED: only the assigned arbitrator (or an admin). RELEASED and REFUNDED are terminal. Every party check goes through <code>requireParty()</code>, and every illegal transition returns 409 with the current state.</p></div>
+
+<h1>Final checklist before the viva</h1>
+<ul>
+<li>Each member runs <code>bash demo/live_demo.sh</code> on the presentation machine, narrates each step, and checks that the exit status is 0.</li>
+<li>Each member has opened their own files and their reviewer-area files on the <code>hardened</code> branch (tag v1.0-final) within the last day.</li>
+<li>Each member can open <code>frontend/index.html</code> and explain the CSP line, <code>h()</code>, the token storage and the /health banner.</li>
+<li>Each member can name, in one sentence, the Section 7 trade-off they feel most strongly about, and one residual risk from Section 7.5 with its severity.</li>
+<li>Bring the repository open (not just the PDFs): examiners may ask for live code, git history or the branch and tag structure.</li>
+</ul>
+</body>
+</html>

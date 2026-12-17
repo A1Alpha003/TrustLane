@@ -1,0 +1,14 @@
+TrustLane regression run - build: hardened - api: http://127.0.0.1:4100 - 2026-12-16T18:07:14.394Z
+Node v22.22.3. Fresh database, schema + seed, synthetic accounts only.
+Legend: each check is named after the ATTACK (or the legitimate flow) it exercises. PASS means the build behaved
+as expected for a hardened build: the attack is BLOCKED and legitimate flows WORK. FAIL means it did not.
+
+=== V14: rate limiting (run against a server with the PRODUCTION default limits) ===
+  12 wrong-password logins: 401 401 401 401 401 401 401 401 429 429 429 429
+  [PASS] V14: login throttled after 8 attempts  -> 401,401,401,401,401,401,401,401,429,429,429,429
+  12 reset-token guesses: 400 400 400 400 400 400 400 400 400 400 429 429
+  [PASS] V14: password reset (/auth/reset) throttled after 10 attempts  -> 400,400,400,400,400,400,400,400,400,400,429,429
+  6 forgot-password requests: 200 200 200 200 200 429
+  [PASS] V14: forgot-password throttled after 5 requests  -> 200,200,200,200,200,429
+
+SUMMARY (hardened): 3/3 checks matched the expected hardened (blocked / working) outcome

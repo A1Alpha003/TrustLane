@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TrustLane - Phase 4 Final Report</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 18mm 16mm;
+    @bottom-left { content: "CY-351 Web Application Security | Final Report (v1.0-final) | TrustLane"; font: 8pt Calibri, Arial, sans-serif; color: #555; }
+    @bottom-right { content: "Page " counter(page); font: 8pt Calibri, Arial, sans-serif; color: #555; } }
+  @page :first { @bottom-left { content: none; } @bottom-right { content: none; } }
+  body { font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.38; color: #111; }
+  h1 { font-size: 15pt; margin: 18pt 0 6pt; border-bottom: 1.5px solid #1f3b63; padding-bottom: 2pt; color: #1f3b63; page-break-after: avoid; }
+  h2 { font-size: 12pt; margin: 12pt 0 4pt; color: #1f3b63; page-break-after: avoid; }
+  p { margin: 4pt 0 6pt; text-align: justify; }
+  ul { margin: 2pt 0 6pt 16pt; padding: 0; } li { margin: 2pt 0; }
+  table { border-collapse: collapse; width: 100%; margin: 6pt 0 10pt; font-size: 9pt; page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
+  th, td { border: 1px solid #9aa7b8; padding: 3pt 5pt; vertical-align: top; text-align: left; }
+  th { background: #e3e9f2; }
+  td.id { font-weight: bold; white-space: nowrap; }
+  code, .mono { font-family: Consolas, "Courier New", monospace; font-size: 8.6pt; }
+  pre { font-family: Consolas, "Courier New", monospace; font-size: 8.3pt; background: #f4f6f9; border: 1px solid #ccd3dd; padding: 6pt; white-space: pre-wrap; page-break-inside: avoid; }
+  .cover { text-align: center; page-break-after: always; padding-top: 40mm; }
+  .cover .dept { font-size: 15pt; font-weight: bold; letter-spacing: .5pt; }
+  .cover .course { font-size: 13pt; margin-top: 4pt; }
+  .cover .title { font-size: 17pt; font-weight: bold; margin-top: 26mm; }
+  .cover .name { font-size: 30pt; font-weight: bold; color: #1f3b63; margin-top: 14mm; }
+  .cover .sub { font-size: 13pt; margin-top: 4pt; }
+  .cover .by { margin-top: 28mm; font-size: 12pt; line-height: 1.6; }
+  .note { border-left: 3px solid #b8860b; background: #fbf6e8; padding: 5pt 8pt; margin: 6pt 0 10pt; }
+  .todo { background: #fff2b3; padding: 0 2pt; }
+  .break { page-break-before: always; }
+  .ok { color: #176b2c; font-weight: bold; } .bad { color: #a01818; font-weight: bold; }
+  .sev { font-weight: bold; white-space: nowrap; } .sev-c { color: #8b0000; } .sev-h { color: #b34700; } .sev-m { color: #7a6000; } .sev-l { color: #2f5f2f; }
+  figure { margin: 6pt 0 10pt; page-break-inside: avoid; text-align: center; } figcaption { font-size: 9pt; color: #444; margin-top: 3pt; }
+  .sig td { height: 26pt; vertical-align: bottom; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="dept">DEPARTMENT OF CYBER SECURITY</div>
+  <div class="course">Web Application Security<br>CY351<br>Mr. Ahmad Nawaz</div>
+  <div class="title">Phase 4 - Final Submission<br><span style="font-size:12pt;font-weight:normal">Final Report (tag v1.0-final)</span></div>
+  <div class="name">TrustLane</div>
+  <div class="sub">A Multi-Tenant Freelance Marketplace with Milestone Escrow</div>
+  <div class="by">Submitted by:<br><br>Anas Zeeshan, Alyan Gulzar, Saad Bin Arif<br>231250, 231304, 231310<br>BSCYS-7-A<br>16/12/2026</div>
+</div>
+
+<h1>1. Executive Summary</h1>
+<p>TrustLane is a freelance-marketplace platform built by this team for CY-351, handling job postings, milestone-based escrow payments, file deliverables, disputes and in-app messaging across five user roles. Following the project's required build-break-fix methodology, we built a fully working version of TrustLane containing fourteen realistic, deliberately designed security weaknesses, then independently exploited all fourteen with live proof-of-concept evidence, including a complete attack chain that escalated a brand-new Freelancer account to full Platform Administrator in three requests. We then built a second, hardened version of the same application, re-ran every one of those attacks, plus two further planned chains, against it, and gave it a browser frontend. Both builds are tagged in the repository; the final submission is tag <code>v1.0-final</code>, and a scripted live demonstration (<code>demo/live_demo.sh</code>) reproduces the comparison on request.</p>
+<p><b>What this final submission contains.</b> The hardened build is the corrected Phase 3 build. When we checked the first Phase 3 draft line by line against its code, three claims did not hold: the promo-code database constraint behind the V13 fix was described but not shipped, a milestone that had already been paid out could still be disputed and refunded (paying twice), and one malformed request such as <code>GET /api/v1/jobs/abc</code> stopped the whole API process. All three are fixed, together with the missing party checks on four write routes, refresh-token expiry, identical register responses, security headers (CSP via helmet), CORS rejections that return 403 instead of 500, automatic arbitrator assignment and a ledger row for withdrawals (Section 6). Phase 4 adds the browser frontend (Section 6.5), separate ports for the two builds, a live-demo script that fails loudly, and this report. Every change is listed with its file and test result in <code>CHANGES.md</code>.</p>
+<p><b>Result.</b> On a freshly installed PostgreSQL 16 database, every previously successful attack now fails, and every legitimate user journey still works: 90 of 90 automated checks behaved as expected, plus 3 of 3 rate-limit checks against the production limits. The same 90 checks also passed against the Docker Compose deployment. The live demonstration exits successfully (4 of 4 attacks succeed on the vulnerable build, 4 of 4 are blocked on the hardened build), and the main user journeys were also completed through the browser frontend against both builds. Run against the unchanged vulnerable build, the same harness gets the expected result on all 59 of its checks there: every attack still reproduces. The before/after comparison is therefore like-for-like. Each defect described above was also confirmed by running the original draft code on a fresh database (poc/draft_build_defects.txt). All three attack chains now break at their first step (Section 6.4). For example, the forged-admin-token attack is rejected because the secret is now a genuine random key. Eight simultaneous release requests on one milestone now pay out exactly once (72,000 TL-cents, where the vulnerable build paid 576,000). The promo code credits once and then returns 409. The SQL injection that dumped every password hash returns nothing. Repeated login and password-reset guessing is blocked after 8 and 10 attempts.</p>
+<p><b>For management.</b> The business risk that mattered most is closed in the final build: money being created or duplicated with no error shown to anyone. The release, refund, dispute-resolution and promo paths each move money at most once, verified under concurrent load. After the full test run, every one of the 20 wallets reconciles exactly with its ledger. The first Phase 3 draft said this risk was already closed; that was not true of the build it described, and the statement was corrected before this final submission. The remaining risk is specific and listed in full in Section 7.5. The fixes did not require rebuilding the product. Legitimate users can still register, log in, create agencies, post jobs, contract, fund, deliver, approve and release milestones, upload files, message each other, open disputes and withdraw earnings. Only the attacker's paths were removed.</p>
+
+<h1>2. Domain, Architecture and Scope</h1>
+<p>TrustLane connects clients with freelancers or agencies. A client posts a job, accepts a proposal to form a contract, splits the contract into milestones, funds each milestone into escrow, and releases payment once a deliverable is approved. Either party can open a dispute, which an assigned arbitrator resolves. Five roles (Client, Freelancer, Agency Manager, Arbitrator, Platform Admin) and multi-tenant agencies give the system a genuine access-control surface with conflicting privileges. The milestone state machine (DRAFT -&gt; FUNDED -&gt; SUBMITTED -&gt; APPROVED -&gt; RELEASED, with DISPUTED and REFUNDED branches) gives it real business logic to defend, consistent with the domain and justification approved in our Phase 0 Scope Pack.</p>
+<p>Repository: https://github.com/A1Alpha003/TrustLane (private). Branches: <code>vulnerable</code> (tag v0.2-vuln-complete, Phase 2) and <code>hardened</code> (tag v1.0-final, this final submission; v0.3-hardened marks the Phase 3 draft). Both are Node.js / Express APIs over PostgreSQL 16. They share the same nine functional modules and the same ~40-endpoint REST surface (identity/access, agencies, jobs/contracts, milestone escrow, wallet/ledger, file uploads, disputes, messaging, admin/audit), and the same seeded synthetic data, so every difference between the two builds is a security fix rather than an unrelated functional change. The hardened build adds one schema file, <code>db/02-hardened.sql</code>, loaded after the shared <code>db/schema.sql</code>. The shared file is untouched so that the vulnerable build still reproduces V13.</p>
+
+<h2>2.1 Architecture</h2>
+<p>Both builds have the same shape. A single-page frontend (<code>frontend/index.html</code>) runs in the browser and calls a Node.js/Express REST API, which is the only component that talks to PostgreSQL 16. Uploaded deliverables are written to a local volume by the API. The figure shows the hardened build with its ports; the vulnerable build uses API port 4000, UI port 5174 and database port 5432, and lacks every control drawn in green.</p>
+<figure>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 330" width="100%" style="max-width:170mm" font-family="Calibri, Arial, sans-serif" font-size="11">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#1f3b63"/></marker></defs>
+  <rect x="8" y="40" width="170" height="210" rx="6" fill="#eef3fa" stroke="#1f3b63"/>
+  <text x="93" y="60" text-anchor="middle" font-weight="bold">Browser</text>
+  <text x="93" y="78" text-anchor="middle">frontend/index.html</text>
+  <text x="93" y="93" text-anchor="middle">(served on :5173)</text>
+  <rect x="20" y="105" width="146" height="62" rx="4" fill="#e3f3e8" stroke="#2e7d4f"/>
+  <text x="93" y="121" text-anchor="middle" font-size="10">CSP: script/style pinned</text>
+  <text x="93" y="134" text-anchor="middle" font-size="10">by SHA-256, connect-src</text>
+  <text x="93" y="147" text-anchor="middle" font-size="10">limited to the two APIs;</text>
+  <text x="93" y="160" text-anchor="middle" font-size="10">text-only rendering</text>
+  <text x="93" y="186" text-anchor="middle" font-size="10">access token: memory</text>
+  <text x="93" y="200" text-anchor="middle" font-size="10">refresh token: sessionStorage</text>
+  <text x="93" y="214" text-anchor="middle" font-size="10">no cookies (credentials: omit)</text>
+  <line x1="178" y1="145" x2="246" y2="145" stroke="#1f3b63" stroke-width="1.6" marker-end="url(#a)"/>
+  <text x="200" y="134" text-anchor="middle" font-size="9.5">JSON</text>
+  <text x="200" y="160" text-anchor="middle" font-size="9.5">Bearer</text>
+  <line x1="222" y1="20" x2="222" y2="300" stroke="#a01818" stroke-dasharray="5,4"/>
+  <text x="8" y="318" font-size="9.5" fill="#a01818">- - - trust boundaries: browser / API, API / data stores</text>
+  <rect x="248" y="20" width="300" height="290" rx="6" fill="#f7f9fc" stroke="#1f3b63"/>
+  <text x="398" y="38" text-anchor="middle" font-weight="bold">Express API (backend-hardened, :4100)</text>
+  <g font-size="10">
+    <rect x="262" y="48" width="272" height="20" fill="#e3f3e8" stroke="#2e7d4f"/><text x="398" y="62" text-anchor="middle">helmet: CSP default-src 'none', nosniff, frame-ancestors 'none'</text>
+    <rect x="262" y="72" width="272" height="20" fill="#e3f3e8" stroke="#2e7d4f"/><text x="398" y="86" text-anchor="middle">CORS allow-list (403 otherwise) + X-Requested-With check</text>
+    <rect x="262" y="96" width="272" height="20" fill="#e3f3e8" stroke="#2e7d4f"/><text x="398" y="110" text-anchor="middle">JSON body max 100 kb; rate limiters (login, reset, register...)</text>
+    <rect x="262" y="120" width="272" height="20" fill="#e3f3e8" stroke="#2e7d4f"/><text x="398" y="134" text-anchor="middle">authenticate: HS256 JWT + token_version checked in the DB</text>
+    <rect x="262" y="144" width="272" height="20" fill="#e3f3e8" stroke="#2e7d4f"/><text x="398" y="158" text-anchor="middle">validateIds (:id must be a positive int4) + asyncHandler</text>
+    <rect x="262" y="172" width="272" height="44" fill="#fff" stroke="#1f3b63"/>
+    <text x="398" y="189" text-anchor="middle">routers: auth, users, jobs, contracts/milestones, wallet,</text>
+    <text x="398" y="204" text-anchor="middle">files, disputes, messages, agencies, admin (requireRole)</text>
+    <rect x="262" y="222" width="132" height="36" fill="#e3f3e8" stroke="#2e7d4f"/><text x="328" y="237" text-anchor="middle">access.js</text><text x="328" y="250" text-anchor="middle">requireParty()</text>
+    <rect x="402" y="222" width="132" height="36" fill="#e3f3e8" stroke="#2e7d4f"/><text x="468" y="237" text-anchor="middle">escrow.js: one txn,</text><text x="468" y="250" text-anchor="middle">FOR UPDATE, 1 ledger row</text>
+    <rect x="262" y="264" width="272" height="20" fill="#e3f3e8" stroke="#2e7d4f"/><text x="398" y="278" text-anchor="middle">error middleware: 4xx for bad input, generic 500, never crash</text>
+  </g>
+  <line x1="548" y1="120" x2="606" y2="120" stroke="#1f3b63" stroke-width="1.6" marker-end="url(#a)"/>
+  <text x="587" y="138" text-anchor="middle" font-size="9">SQL</text><text x="587" y="149" text-anchor="middle" font-size="9">$1..$n</text>
+  <line x1="548" y1="250" x2="606" y2="250" stroke="#1f3b63" stroke-width="1.6" marker-end="url(#a)"/>
+  <line x1="566" y1="20" x2="566" y2="300" stroke="#a01818" stroke-dasharray="5,4"/>
+  <rect x="608" y="60" width="104" height="122" rx="6" fill="#eef3fa" stroke="#1f3b63"/>
+  <text x="660" y="80" text-anchor="middle" font-weight="bold">PostgreSQL 16</text>
+  <text x="660" y="97" text-anchor="middle" font-size="10">(:5433 in Compose)</text>
+  <text x="660" y="115" text-anchor="middle" font-size="10">schema.sql +</text>
+  <text x="660" y="128" text-anchor="middle" font-size="10">02-hardened.sql:</text>
+  <text x="660" y="141" text-anchor="middle" font-size="10">promo UNIQUE,</text>
+  <text x="660" y="154" text-anchor="middle" font-size="10">refresh expires_at,</text>
+  <text x="660" y="167" text-anchor="middle" font-size="10">balance CHECK &gt;= 0</text>
+  <rect x="608" y="226" width="104" height="48" rx="6" fill="#eef3fa" stroke="#1f3b63"/>
+  <text x="660" y="244" text-anchor="middle" font-weight="bold">uploads volume</text>
+  <text x="660" y="260" text-anchor="middle" font-size="10">random names, 10 MB</text>
+</svg>
+<figcaption>Figure 1. TrustLane hardened architecture and trust boundaries (green = security control added by the hardened build).</figcaption>
+</figure>
+
+<h2>2.2 Threat-model summary</h2>
+<p>The full STRIDE model (threats T01-T21) is in docs/02-attack-surface-and-threat-model.pdf. The summary below is the part that drove the Phase 3 fixes.</p>
+<table>
+<tr><th style="width:18%">Element</th><th>Summary</th></tr>
+<tr><td class="id">Assets</td><td>(1) Escrow and wallet balances, and the ledger that should explain them. (2) Accounts and sessions, especially Admin and Arbitrator. (3) Contract confidentiality: chat, deliverables and dispute evidence. (4) Platform settings (fee). (5) Availability of the single API process.</td></tr>
+<tr><td class="id">Actors</td><td>Unauthenticated internet user. Authenticated low-privilege user (client or freelancer) who is <i>not</i> a party to the target contract. Malicious tenant (Agency Manager of a rival agency). A colluding client + freelancer pair (both accounts controlled by one person). A stolen Arbitrator session (bearer token exfiltrated by XSS).</td></tr>
+<tr><td class="id">Trust boundaries</td><td>Browser -&gt; API (CORS, CSRF header, JWT). API -&gt; PostgreSQL (parameterised SQL, transactions, constraints). Party -&gt; non-party of a contract (object-level checks). Tenant -&gt; tenant (agency scoping). Arbitrator -&gt; dispute (assignment).</td></tr>
+<tr><td class="id">Top threats</td><td><b>Spoofing / Elevation:</b> forged or replayed tokens, mass assignment of role (V01, V06, Chain A). <b>Information disclosure:</b> BOLA, cross-tenant reads, unassigned arbitrators, SQLi (V03, V05, V07). <b>Tampering with money:</b> races, illegal state transitions, negative amounts, repeat promos, refund after release (V12, V13, Chain C). <b>Tampering with content:</b> stored XSS and unsafe uploads (V08, V11, Chain B). <b>Denial of service:</b> brute force (V14) and the malformed-id process crash (availability). <b>Repudiation:</b> money moved without a ledger row (withdrawals).</td></tr>
+<tr><td class="id">Design rules</td><td>Deny by default. Re-check authorisation against the database on every request. One shared party check (<code>requireParty</code>) for every contract-scoped route. Every money movement runs in one transaction with row locks and an explicit state machine, and writes exactly one ledger row. Validate input at the edge; return 4xx for bad input, never crash.</td></tr>
+</table>
+
+<h1>3. Methodology and Tooling</h1>
+<p>All testing was performed against our own local deployment (PostgreSQL 16 + Node/Express, and Docker Compose for the hardened branch), seeded with synthetic accounts only. No third-party or production system was touched, consistent with our Phase 0 ethics declaration.</p>
+<ul>
+<li><b>Direct HTTP tooling:</b> Node's built-in fetch and curl for every request and response captured as evidence. No browser was involved for the API-specific findings, as required by section 6.3 of the guidelines.</li>
+<li><b>Token tooling:</b> Node's jsonwebtoken library, used offline to decode and forge JWTs.</li>
+<li><b>Concurrency testing:</b> 8 simultaneous requests at one endpoint (Promise.all over separate connections) for the escrow release race, 6 for promo redemption and 2 for proposal acceptance. This reproduces and re-tests races under real contention rather than assuming them from single requests.</li>
+<li><b>Ledger reconciliation:</b> after each run, every wallet's balance change since the seed is compared with the sum of its ledger rows. This is the only place Chain C is visible.</li>
+<li><b>Hardening libraries:</b> zod (schema validation and allow-listing), sanitize-html (markup stripping), helmet (security headers and CSP), file-type (magic-byte sniffing instead of trusting client MIME headers), express-rate-limit (throttling).</li>
+<li><b>Live demonstration:</b> <code>demo/live_demo.sh</code> runs four representative attacks against the vulnerable build (port 4000) and then the identical requests against the hardened build (port 4100) on a freshly reset database, and exits with status 1 if any result is not the expected one.</li>
+<li><b>Browser testing:</b> the main user journeys were completed through <code>frontend/index.html</code> against both builds (Section 6.5).</li>
+<li><b>Regression method:</b> one harness, <code>poc/verify.js</code>, sends the <i>same</i> requests to either build and asserts the expected outcome for that build (hardened: blocked and working; vulnerable: reproduced). Each run starts from a fresh database with the schema and seed loaded, and the API started with a JWT_SECRET of at least 32 characters. Outputs: <code>poc/evidence_hardened.txt</code>, <code>poc/v14_rate_limit_proof.txt</code>, <code>poc/evidence_hardened_docker.txt</code> and <code>poc/verify_results_vulnerable.txt</code>. The original Phase 2 evidence, <code>poc/evidence.txt</code>, is unchanged. The defects of the first draft build are recorded in <code>poc/draft_build_defects.txt</code>.</li>
+</ul>
+
+<h1>4. Vulnerable Version - Design of Intentional Weaknesses (recap)</h1>
+<p>Fourteen vulnerabilities (minimum required: eight) were deliberately designed into the vulnerable build, spanning all ten required §6.4 categories. Full location, reproduction steps, evidence, impact and design rationale for each are in the Phase 2 Findings Log (docs/03-findings-log.pdf). The table below is a summary for this report, with a severity rating from the scheme in Section 4.1.</p>
+<table>
+<tr><th>ID</th><th>Category</th><th>One-line description</th><th>Severity</th></tr>
+<tr><td class="id">V01</td><td>Auth/session</td><td>Weak hardcoded JWT secret; logout and refresh did not invalidate sessions; refresh tokens never expired</td><td class="sev sev-c">Critical</td></tr>
+<tr><td class="id">V02</td><td>Auth/session</td><td>Password-reset token was a guessable Unix timestamp, echoed back in the API response; register and login revealed which emails exist</td><td class="sev sev-h">High</td></tr>
+<tr><td class="id">V03</td><td>Access control (horizontal/BOLA)</td><td>Any user could read any contract, milestone or file by id, and write into any contract's chat, disputes and evidence</td><td class="sev sev-h">High</td></tr>
+<tr><td class="id">V04</td><td>Access control (vertical/BFLA)</td><td>Admin fee and withdrawal-approval routes had no role check</td><td class="sev sev-c">Critical</td></tr>
+<tr><td class="id">V05</td><td>Access control (context-based)</td><td>Cross-tenant wallet reads; any arbitrator could read or resolve any dispute</td><td class="sev sev-h">High</td></tr>
+<tr><td class="id">V06</td><td>API mass assignment / exposure</td><td>PATCH /me accepted a 'role' field; GET /users/:id returned password hashes</td><td class="sev sev-c">Critical</td></tr>
+<tr><td class="id">V07</td><td>Injection (SQL)</td><td>Job search built raw SQL from user input - full UNION-based table dump</td><td class="sev sev-c">Critical</td></tr>
+<tr><td class="id">V08</td><td>XSS (stored)</td><td>Contract chat stored and returned HTML/script with no sanitisation</td><td class="sev sev-h">High</td></tr>
+<tr><td class="id">V09</td><td>CSRF</td><td>No anti-CSRF token or header on state-changing routes</td><td class="sev sev-m">Medium</td></tr>
+<tr><td class="id">V10</td><td>CORS misconfiguration</td><td>Any Origin reflected with credentials allowed</td><td class="sev sev-m">Medium</td></tr>
+<tr><td class="id">V11</td><td>File-upload risk</td><td>Client-claimed MIME/extension trusted; original filename kept; no size cap</td><td class="sev sev-m">Medium</td></tr>
+<tr><td class="id">V12</td><td>Business logic / race</td><td>Milestone release had a TOCTOU race; proposals could be double-accepted; released milestones could be disputed and refunded</td><td class="sev sev-c">Critical</td></tr>
+<tr><td class="id">V13</td><td>Business logic</td><td>Negative-amount transfers created money; promo codes were redeemable unlimited times</td><td class="sev sev-c">Critical</td></tr>
+<tr><td class="id">V14</td><td>Rate limiting</td><td>No throttling on login, password reset or withdrawals</td><td class="sev sev-m">Medium</td></tr>
+<tr><td class="id">AVAIL</td><td>Availability (found in review)</td><td>A non-numeric id such as <code>/jobs/abc</code> crashed the whole API process (both builds before the fix)</td><td class="sev sev-h">High</td></tr>
+</table>
+
+<h2>4.1 Severity scheme</h2>
+<p>The Phase 2 Findings Log described impact in words but gave no ratings. For this report we rate each finding by what an attacker gains and what they need first. The rating describes the vulnerable build; every finding is closed in the hardened build.</p>
+<table>
+<tr><th style="width:12%">Severity</th><th style="width:44%">Definition</th><th>Findings</th></tr>
+<tr><td class="sev sev-c">Critical</td><td>Any registered user (or an attacker who knows only public facts) can take over the platform or create or move money, with no victim interaction and no further precondition.</td><td>V01 (forge an admin token with the known secret), V04 (any user changes the fee or approves withdrawals), V06 (self-promotion to admin), V07 (dump of every password hash), V12 (payout duplicated by a race), V13 (money created by negative transfers and repeated promos)</td></tr>
+<tr><td class="sev sev-h">High</td><td>Reads or changes another user's or tenant's data, takes over a single account, or stops the service, but needs a precondition: a victim action, a guessed value or a specific role.</td><td>V02 (reset-token guessing; account enumeration), V03 (BOLA on contracts, files and chat), V05 (cross-tenant and unassigned-arbitrator access), V08 (stored XSS that needs a victim to render it; Chain B), AVAIL (one request stops the API for everyone)</td></tr>
+<tr><td class="sev sev-m">Medium</td><td>Weakens a defence that another control or the architecture still partly covers, or needs many attempts or an unusual client.</td><td>V09 (no CSRF header; bearer tokens are not sent automatically), V10 (origin reflection; the API uses bearer tokens, not cookies), V11 (unsafe uploads; Node does not execute them, but they are stored and served under attacker-chosen names), V14 (no throttling; enables V02 guessing and brute force)</td></tr>
+<tr><td class="sev sev-l">Low</td><td>Information disclosure or a hardening gap with little direct impact on its own.</td><td>None of the planned findings. Residual items in Section 7.5 are rated on the same scale.</td></tr>
+</table>
+
+<h1>5. Findings and Exploitation Evidence (recap)</h1>
+<p>All fourteen findings were independently reproduced with live proof-of-concept evidence in Phase 2 (location, steps, evidence, impact and rationale for each are in the Findings Log). API-specific findings (section 6.3 of the guidelines) were evidenced with direct HTTP requests alone, without a browser: V03 (BOLA), V06 (mass assignment and excessive data exposure), V04 (BFLA), V14 (unrestricted resource consumption), V07 (injection via API parameters) and V13 (business-logic flaws reachable only through the API). That covers six of the eight listed API-specific issue types. The re-run against the vulnerable build for this final submission (<code>poc/verify_results_vulnerable.txt</code>) reproduced every one of them again.</p>
+<p><b>Chain A</b> (multi-step exploit, required by section 6.4): a Freelancer account escalated to full Platform Admin in three ordinary API calls. (1) PATCH /me with {"role":"admin"} (V06). (2) Re-login to mint a fresh JWT whose claims now say role=admin, since the role was baked into the token with no database re-check (V01). (3) Use that token on an ungated admin route to approve an arbitrary withdrawal (V04).</p>
+<p><b>Chain B</b> (planned in the Scope Pack): stored XSS in contract chat (V08) runs in an Arbitrator's browser and steals their bearer token (V01: long-lived and never revoked). With it, the attacker reads evidence of disputes that Arbitrator was never assigned to and resolves a dispute in the attacker's favour (V05). On the vulnerable build the payload was stored verbatim and delivered to the unassigned Arbitrator2; with the token, the evidence read and the resolution both returned 200.</p>
+<p><b>Chain C</b> (planned in the Scope Pack; pure logic, so no scanner flags it): one person controls a client account and a freelancer account. The client redeems one promo code three times (V13), funds its own milestone with that money, and the freelancer side is paid by a concurrent double release (V12). The client then disputes the already-released milestone and refunds it, and the freelancer withdraws. On the vulnerable build the attacker turned 0 of their own money into 24,600 TL-cents. Four wallets no longer reconciled with the ledger, because withdrawals wrote no ledger row.</p>
+
+<h1 class="break">6. Hardened Version - Mitigations Applied and Live Verification</h1>
+<p>Every fix below is tagged <code>// FIX-Vnn</code> at its exact location in <code>backend-hardened/src</code>, mirroring the <code>VULN-Vnn</code> tags of the vulnerable branch. Three further tags cover issues outside V01-V14: <code>FIX-AVAIL</code> (availability), <code>FIX-M7</code> (arbitrator assignment) and <code>FIX-LEDGER</code> (withdrawal ledger row). The 'Retest' column is taken from a live run of <code>poc/verify.js</code> against a freshly installed hardened build (full output in poc/evidence_hardened.txt), not written from memory. The run was repeated on the final v1.0-final tree on 16/12/2026 with the same results.</p>
+
+<h2>6.1 Fixes and retest results</h2>
+<table>
+<tr><th style="width:5%">ID</th><th style="width:47%">Code-level fix (what changed and why)</th><th>Retest result (before -&gt; after)</th></tr>
+<tr><td class="id">AVAIL</td><td>Every async route handler is wrapped in <code>asyncHandler()</code>, so errors reach the error middleware instead of becoming unhandled rejections that kill Node. Every <code>:id</code> is validated as a positive int4 integer (400 otherwise). Postgres input errors map to 400 and upload-limit errors to 413. A second crash path was removed: <code>res.status(e.code || 500)</code> threw when <code>e.code</code> was a Postgres string code.</td><td>GET /jobs/abc -&gt; was: the process exited and all users lost the API; now HTTP 400. Nine malformed ids all 400; /health still 200 after them and at the end of the run.</td></tr>
+<tr><td class="id">V01</td><td>The secret is a mandatory env var of at least 32 characters (the app refuses to start otherwise). The algorithm is pinned to HS256 and access tokens last 15 minutes. Each token carries a token_version that is checked against the database on every request, so logout, a password change or a role change revokes it at once. Refresh tokens are random, hashed at rest and single-use. They now also expire: each row stores <code>expires_at = now() + JWT_REFRESH_TTL</code>, and refresh accepts only unexpired, unrevoked rows in one conditional UPDATE.</td><td>Forged token (old secret) -&gt; was 200 (admin list); now 401. Logout then replay -&gt; was 200; now 401 'token revoked'. Refresh-token reuse -&gt; was 200/200; now 200/401. A token back-dated past its 30-day TTL -&gt; 401.</td></tr>
+<tr><td class="id">V02</td><td>The reset token is 32 CSPRNG bytes, stored only as a SHA-256 hash, with a 15-minute expiry. It is single-use and never returned in the response. Register now returns the same 201 body whether or not the email exists, and always runs bcrypt. Login compares against a dummy bcrypt hash for unknown emails, so both failure paths cost the same time. The first draft claimed register already gave identical responses; it did not.</td><td>Forgot -&gt; was {"devResetToken":"6b12..."}; now {"ok":true}. Register existing vs new email -&gt; was 409 vs 201; now byte-identical. Login unknown vs wrong password -&gt; was 'unknown user' vs 'wrong password', timing ratio 0.03; now the same message, timing ratio 1.01.</td></tr>
+<tr><td class="id">V03</td><td>One shared helper, <code>requireParty()</code>, checks that the caller is the client or freelancer of the contract behind a contract, milestone or dispute id. It is used on every contract-scoped route, including the four write routes that had no check: message POST, dispute POST, evidence POST and refund.</td><td>Non-party reads contract 1 -&gt; was 200; now 403. Non-party message / dispute / evidence -&gt; was 201 each; now 403. Another client refunds Client1's milestone -&gt; was 200; now 403. Parties still get 201/200.</td></tr>
+<tr><td class="id">V04</td><td>A single <code>requireRole('admin')</code> gate is applied to the whole /admin router (deny by default) instead of being added route by route.</td><td>Non-admin PATCH /admin/fees -&gt; was 200 (fee set to 90%); now 403.</td></tr>
+<tr><td class="id">V05</td><td>Agency routes check the caller's own agency. Dispute evidence and resolve check that the caller is the assigned arbitrator. Contract chat is readable by an arbitrator only when assigned to a dispute on that contract. The global audit log is admin-only.</td><td>Rival agency wallet -&gt; was 200; now 403. Unassigned arbitrator reads evidence / chat / resolves -&gt; was 200; now 403. The assigned arbitrator still gets 200.</td></tr>
+<tr><td class="id">V06</td><td>PATCH /me uses a zod .strict() schema that allows only fullName and bio. GET /users/:id returns only {id, full_name, role}.</td><td>PATCH /me {role:admin} -&gt; was 200; now 400. GET /users/2 -&gt; was the full row with password_hash; now 3 public fields.</td></tr>
+<tr><td class="id">V07</td><td>All filters are parameterised. Sort is checked against an allow-list. DB error text is never returned.</td><td>UNION payload -&gt; was 12 bcrypt hashes dumped; now 200 [] (treated as a literal string).</td></tr>
+<tr><td class="id">V08</td><td>Message markup is stripped server-side, and the remaining text is stored <i>raw</i>. Encoding happens on output: <code>body</code> is plain text and <code>body_html</code> is an HTML-escaped copy. The draft stored entity-encoded text, so &lt; &gt; &amp; did not round-trip. helmet adds security headers on every response, including a deny-all Content-Security-Policy.</td><td>&lt;img src=x onerror=...&gt;hi -&gt; was stored and returned verbatim; now stored as "hi". "5 &lt; 7 &amp;&amp; 9 &gt; 3, "Tom &amp; Jerry" it's" round-trips exactly. CSP: default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'.</td></tr>
+<tr><td class="id">V09</td><td>A custom X-Requested-With header is required on every state-changing request; a cross-site form cannot add it.</td><td>POST without the header -&gt; was processed; now 403 'missing anti-CSRF header'.</td></tr>
+<tr><td class="id">V10</td><td>Strict origin allow-list, with credentials only for listed origins. A disallowed Origin is now refused with HTTP 403. The draft raised a plain Error, which surfaced as HTTP 500.</td><td>Origin evil.example -&gt; was ACAO reflected with credentials; draft build 500; now 403 with no CORS headers. Preflight -&gt; 403. localhost:5173 -&gt; 200.</td></tr>
+<tr><td class="id">V11</td><td>Files are buffered in memory and their magic bytes checked against png/jpeg/gif/pdf. Files are stored under a random name with a 10 MB cap, and downloads are forced. The server storage path is no longer returned, and an oversized upload gets 413 instead of 500.</td><td>evil.php -&gt; was 201 stored as evil.php; now 415. Traversal-named HTML -&gt; 415. Real PNG -&gt; 201, downloadable by parties (200) and not by others (403). 11 MB -&gt; 413.</td></tr>
+<tr><td class="id">V12</td><td>Fund, release, refund, dispute and resolve each run in one transaction with SELECT ... FOR UPDATE, behind an explicit state machine; submit and approve are atomic conditional UPDATEs. A dispute can be opened only from FUNDED or SUBMITTED. The client may refund only FUNDED (undelivered) escrow; SUBMITTED or DISPUTED money leaves escrow only through release or the arbitrator's resolution. Resolution settles exactly once. Optional Idempotency-Key on release. A DB CHECK keeps balances from going negative.</td><td>8 concurrent releases -&gt; was 8/8 succeeded (576,000 credited); now 1/8 (72,000 credited once). Dispute a RELEASED milestone -&gt; was 201; now 409. Refund it -&gt; was 200 (+80,000 to the client); now 409. Double accept -&gt; was 2 contracts; now 201 + 409. A second resolve -&gt; 409.</td></tr>
+<tr><td class="id">V13</td><td>Amounts are validated as strictly positive integers (zod). The <code>UNIQUE(promo_id, user_id)</code> constraint is now actually shipped (db/02-hardened.sql). The redemption row, wallet credit and ledger row are written in one transaction, and a duplicate returns 409. The first draft claimed this constraint, but it was absent, so all three redemptions succeeded on a fresh install.</td><td>Transfer of -500000 -&gt; was accepted; now 400. Same promo 3 times -&gt; was 200/200/200; now 200/409/409 (credited 1000 once). 6 concurrent redemptions -&gt; was 6 credits; now 1.</td></tr>
+<tr><td class="id">V14</td><td>express-rate-limit on login (8 per 15 min per IP), forgot-password (5 per hour), <b>/auth/reset (10 per 15 min, new)</b>, register (20 per hour, new) and withdrawals (10 per hour). Each returns 429 once the limit is exceeded.</td><td>Against the production defaults: 12 wrong logins -&gt; 8x401, then 4x429. 12 reset guesses -&gt; 10x400, then 2x429. 6 forgot requests -&gt; 5x200, then 429 (poc/v14_rate_limit_proof.txt).</td></tr>
+<tr><td class="id">M7</td><td>A new dispute is assigned an arbitrator automatically: the one with the fewest open disputes, ties broken by lowest id. Admins can reassign one with <code>PATCH /admin/disputes/:id/arbitrator</code>. Previously <code>arbitrator_id</code> was always null, so only an admin could resolve a dispute.</td><td>arbitrator_id was null; now set (id 9). The assigned arbitrator reads the evidence and resolves (client refunded 6,000 once); another arbitrator gets 403; admin reassign returns 200.</td></tr>
+<tr><td class="id">LEDGER</td><td>A withdrawal now writes a WITHDRAWAL ledger row in the same transaction as the debit.</td><td>Was: balance debited with no ledger row (4 wallets mismatched after the vulnerable run). Now: the row is present and all 20 wallets reconcile.</td></tr>
+</table>
+
+<h2>6.2 Legitimate functionality retained</h2>
+<p>The same run exercised every user journey end to end on the hardened build. All of these passed: register and login (client and freelancer), refresh-token exchange, agency creation and member listing, job posting, proposal, acceptance into a contract, milestone creation, funding, file upload, submission, approval, release (with idempotent replay rejected), messaging, a dispute opened by a party (from FUNDED and from SUBMITTED), evidence, arbitrator resolution, a client refund of undelivered escrow, a positive transfer and withdrawal of earnings. The Docker Compose deployment (<code>docker compose -f docker-compose.hardened.yml up --build</code>, fresh volumes) gave the same 90/90.</p>
+
+<h2>6.3 Change log (file, function and tag)</h2>
+<table>
+<tr><th style="width:9%">Tag</th><th style="width:38%">File and function</th><th>Change</th></tr>
+<tr><td class="id">FIX-AVAIL</td><td>src/http.js: <code>asyncHandler</code>, <code>parsePositiveInt</code>, <code>validateIdParam</code>, <code>validateIds</code>, <code>HttpError</code> (new file)</td><td>Async error forwarding; :id validation registered with router.param in every router.</td></tr>
+<tr><td class="id">FIX-AVAIL</td><td>src/server.js: error middleware, 404 fallback, <code>unhandledRejection</code> handler; all src/routes/*.js handlers</td><td>4xx for client errors, a generic 500 otherwise; every handler wrapped; the <code>res.status(e.code||500)</code> pattern removed from contracts.js and wallet.js.</td></tr>
+<tr><td class="id">FIX-AVAIL</td><td>src/routes/jobs.js: <code>POST /:id/proposals</code>; src/routes/agencies.js: <code>POST /</code></td><td>404/409 instead of raw FK and duplicate errors; agency creation made atomic.</td></tr>
+<tr><td class="id">FIX-V01</td><td>src/config.js: <code>ttlSeconds</code>; src/routes/auth.js: <code>storeRefresh</code>, <code>POST /refresh</code>; db/02-hardened.sql: <code>refresh_tokens.expires_at</code></td><td>Refresh-token expiry from JWT_REFRESH_TTL; atomic single-use rotation.</td></tr>
+<tr><td class="id">FIX-V02</td><td>src/routes/auth.js: <code>POST /register</code> (<code>REGISTER_RESPONSE</code>), <code>POST /login</code> (<code>DUMMY_HASH</code>)</td><td>Identical register response; constant-cost login; the misleading comment corrected.</td></tr>
+<tr><td class="id">FIX-V03</td><td>src/access.js: <code>requireParty</code> (new); used in src/routes/messages.js (<code>GET/POST /:contractId/messages</code>), disputes.js (<code>POST /milestones/:id/dispute</code>, <code>POST /:id/evidence</code>), contracts.js (<code>GET /contracts/:id</code>, milestones create/fund/submit/approve/release/<code>refund</code>), files.js (upload, <code>loadFileForParty</code>)</td><td>One shared party check; non-parties get 403.</td></tr>
+<tr><td class="id">FIX-V05</td><td>src/routes/messages.js: <code>GET /:contractId/messages</code>; src/routes/disputes.js: <code>POST /:id/resolve</code></td><td>Arbitrator chat access only when assigned; the resolve assignment check kept inside the transaction.</td></tr>
+<tr><td class="id">FIX-V08</td><td>src/server.js: <code>helmet(...)</code>; src/routes/messages.js: <code>stripMarkup</code>, <code>encodeHtml</code>, <code>present</code>; package.json (+helmet)</td><td>CSP and security headers; store raw text, encode on output.</td></tr>
+<tr><td class="id">FIX-V10</td><td>src/server.js: cors <code>origin</code> callback</td><td>Rejection is <code>httpError(403)</code>, not 500.</td></tr>
+<tr><td class="id">FIX-V11</td><td>src/routes/files.js: <code>publicMeta</code>, upload and download handlers; src/server.js: MulterError mapping</td><td>stored_path hidden; 413 for oversized files; the stored MIME type sent on download.</td></tr>
+<tr><td class="id">FIX-V12</td><td>src/routes/disputes.js: <code>POST /milestones/:id/dispute</code> (<code>DISPUTABLE</code>), <code>POST /:id/resolve</code>; src/routes/contracts.js: <code>POST /milestones/:id/refund</code>, <code>/submit</code>, <code>/approve</code>, <code>/release</code>; src/escrow.js: <code>releaseToFreelancer</code>, <code>refundToClient</code> (new); db/02-hardened.sql: <code>wallets_balance_nonneg</code></td><td>Dispute only from FUNDED or SUBMITTED; client refund only from FUNDED; resolution settles once; shared money movers; balance CHECK.</td></tr>
+<tr><td class="id">FIX-V13</td><td>db/02-hardened.sql: <code>promo_redemptions_promo_user_uniq</code>; src/routes/wallet.js: <code>POST /promo/redeem</code>, <code>POST /transfer</code></td><td>UNIQUE constraint shipped; one transaction; 409 on duplicates; transfer: self-transfer refused, ordered locks.</td></tr>
+<tr><td class="id">FIX-V14</td><td>src/ratelimit.js: <code>resetLimiter</code>, <code>registerLimiter</code>; src/routes/auth.js: <code>POST /reset</code>, <code>POST /register</code></td><td>Reset and register throttled.</td></tr>
+<tr><td class="id">FIX-M7</td><td>src/routes/disputes.js: <code>POST /milestones/:id/dispute</code>; src/routes/admin.js: <code>PATCH /disputes/:id/arbitrator</code> (new)</td><td>Automatic arbitrator assignment; admin reassignment.</td></tr>
+<tr><td class="id">FIX-LEDGER</td><td>src/routes/wallet.js: <code>POST /withdrawals</code></td><td>WITHDRAWAL ledger row in the same transaction.</td></tr>
+<tr><td class="id">-</td><td>docker-compose.hardened.yml, .env.hardened.example, README.md, poc/verify.js (new), poc/run_hardened.sh</td><td>Loads db/02-hardened.sql; hardened API on port 4100 and database on 5433; documents the new limits; regression harness for both builds.</td></tr>
+<tr><td class="id">-</td><td>frontend/index.html, frontend/update-csp.js (new), demo/live_demo.sh, docker-compose.yml (UI port 5174)</td><td>Phase 4 frontend (Section 6.5); the live demo exits non-zero on failure and loads db/02-hardened.sql instead of adding the promo constraint itself.</td></tr>
+</table>
+<p>A per-item list with test results and the decisions taken where the requirements were ambiguous is in <code>CHANGES.md</code> at the root of the submission.</p>
+
+<h2>6.4 Attack chains re-tested on the fixed build</h2>
+<table>
+<tr><th style="width:15%">Chain</th><th style="width:30%">Vulnerable build</th><th>Fixed hardened build - where it breaks</th></tr>
+<tr><td class="id">A: Freelancer -&gt; Admin<br>(V06 -&gt; V01 -&gt; V04)</td><td class="bad">Completes: role set to admin, new token says admin, withdrawal approved.</td><td><b>Breaks at step 1:</b> PATCH /me {role} -&gt; 400 'Unrecognized key(s): role'. Steps 2-3 were attempted anyway: the new token carries no role claim, and both /admin/withdrawals/:id/approve and /admin/users return 403.</td></tr>
+<tr><td class="id">B: XSS -&gt; stolen Arbitrator token -&gt; rigged dispute<br>(V08 -&gt; V01 -&gt; V05)</td><td class="bad">Completes: payload stored verbatim and served to the unassigned Arbitrator2; with the token, evidence read (200) and dispute resolved (200).</td><td><b>Breaks at step 1:</b> markup stripped (stored body "please review") and every response carries CSP default-src 'none'. <b>Step 2:</b> the unassigned arbitrator cannot open that contract's chat (403), so the payload is never delivered. <b>Steps 3-4</b>, with the token replayed directly as the strongest case for the attacker: evidence 403, resolve 403. Tokens also expire in 15 minutes and logout revokes them.</td></tr>
+<tr><td class="id">C: promo stacking -&gt; self-funded milestone -&gt; race -&gt; refund -&gt; withdraw<br>(V13 -&gt; V12)</td><td class="bad">Completes: 3 promo credits, 8/8 releases, dispute and refund after release; attacker turns 0 into 24,600 TL-cents. Ledger mismatched for 4 wallets.</td><td><b>Breaks at step 1:</b> promo 200/409/409 (1,000 only). <b>Step 2:</b> funding the 3,000 milestone -&gt; 402 insufficient funds. Later links were tested with an affordable 1,000 milestone: <b>step 3</b> 1/8 releases; <b>step 4</b> dispute 409 and refund 409. Attacker total 900, which is one legitimate promo minus the platform fee. All wallets reconcile.</td></tr>
+</table>
+
+<h2>6.5 Phase 4 frontend</h2>
+<p><b>What it is.</b> <code>frontend/index.html</code> is one self-contained page of HTML, CSS and JavaScript (about 1,150 lines), with no build step and no third-party code. Docker Compose serves it with nginx on port 5173 (hardened stack) or 5174 (vulnerable stack); any static server works. It covers every module the API offers: sign-in, registration and password reset; jobs and proposals; contracts, milestones (fund, submit, approve, release, refund), deliverable upload and download, and chat; wallet (promo, transfer, withdrawal, ledger); disputes (open, evidence, arbitrator resolution with an outcome); agencies; the admin screens (roles, fee, withdrawal approval, audit log); and profile.</p>
+<p><b>Plain HTML instead of React, and why.</b> The Scope Pack planned a React/Vite SPA. We built the final UI without a framework for four reasons. (1) <i>A strict CSP is simple to state and check.</i> The page allows exactly one inline script and one inline style, each pinned by its SHA-256 hash, with no <code>'unsafe-inline'</code> and no external script source. A Vite bundle would also work under a strict CSP, but would add a build pipeline and several hundred development packages to the supply chain of a security project. (2) <i>No HTML sinks.</i> All server data is placed with text nodes through one small builder, <code>h()</code>, which also refuses any <code>on*</code> attribute; there is no <code>innerHTML</code> anywhere in the file. That is the same guarantee React's JSX escaping gives, without having to police <code>dangerouslySetInnerHTML</code>. (3) <i>It can be audited in a viva:</i> one file, read top to bottom. (4) <i>Time:</i> the team's remaining effort went into the Phase 3 corrections. The cost is a hand-written router and re-rendering instead of components and state management. A few screens ask for an id (proposal, dispute, withdrawal) because the API has no endpoint that lists them; ids created in the current tab are remembered in sessionStorage.</p>
+<p><b>Token storage.</b> The access token is held only in a JavaScript closure variable, in memory. It is never written to storage and is lost on reload. The refresh token is kept in <code>sessionStorage</code>: it survives a reload of the same tab, is not shared with other tabs and is deleted when the tab closes. The page never uses cookies and every request is sent with <code>credentials: 'omit'</code>, so there is no ambient credential for a cross-site request to ride on. On a 401 the client refreshes once and retries once, and only one refresh runs at a time, because the hardened build's refresh tokens are single-use and two parallel refreshes would sign the user out. Sign-out calls <code>/auth/logout</code>, which revokes every session on the server. The accepted risk is that any script running in the page could read sessionStorage (R6); the hash-pinned CSP is what stops an injected script from running.</p>
+<p><b>One UI for both builds.</b> The banner and badge show whatever build the connected API reports on <code>/health</code> (green "Hardened build", red "VULNERABLE build", or "API not reachable") instead of a fixed claim. Settings switches between the hardened API (4100, the default) and the vulnerable API (4000); <code>connect-src</code> allows exactly those two origins. The vulnerable build's <code>/auth/refresh</code> returns only a new access token and never rotates the refresh token (V01). Because <code>backend/</code> must stay unchanged, the UI keeps the refresh token it already has when none is returned, so a reload no longer signs the user out on the vulnerable build. After any edit to the inline blocks, <code>node frontend/update-csp.js</code> recomputes the hashes (<code>--check</code> only verifies them).</p>
+<p><b>How V08 and V10 are demonstrated, and why through the API.</b> V08 and V10 are server-side flaws: the vulnerable API stores and returns markup unchanged, and reflects any Origin with credentials allowed. Our UI renders every message as text, so even against the vulnerable build a stored <code>&lt;img src=x onerror=...&gt;</code> appears as inert text (verified: no element created, no script run). Making the UI deliberately unsafe would demonstrate a bug in our UI, not the server finding we designed. The evidence is therefore taken from the API: for V08, the stored payload in the API response and its delivery to an unassigned arbitrator (Chain B); for V10, a request with <code>Origin: evil.example</code> whose response reflects that origin with <code>Access-Control-Allow-Credentials: true</code> (poc/evidence.txt and poc/verify_results_vulnerable.txt). The same reasoning applies to V09, since the UI sends no cookies. It also follows section 6.3 of the guidelines, which asks for API findings to be shown without a browser.</p>
+<p><b>Verified through the UI on 16/12/2026</b> (hardened API on 4100, vulnerable API on 4000, page served from http://localhost:5173, fresh databases). The banner followed <code>/health</code> for both builds, and no CSP violation was reported. A reload kept the session on both builds (rotated refresh token on hardened, the same token on vulnerable). Client1 redeemed WELCOME10 once; the second attempt showed "Conflict (409)". A job was posted, a proposal sent and accepted into a contract, and a milestone added, funded, submitted, approved and released (the freelancer received $270.00 after the 10% fee). Chat showed <code>a &lt; b &amp; c</code> exactly. A non-party opening the contract saw "Not allowed (403)". A second milestone was funded and disputed; the unassigned arbitrator got 403, the auto-assigned arbitrator resolved it with outcome "refund", and a second resolution returned 409.</p>
+
+<h1 class="break">7. Trade-off Analysis and Residual Risk</h1>
+<p>This is the core complex-computing-problem content of the project. None of the conflicts below has one 'correct' setting; each was a genuine decision our team had to make and defend, not a cosmetic write-up after the fact.</p>
+<h2>7.1 Security vs. usability - rate limiting (observed directly in our own testing)</h2>
+<p><b>The conflict:</b> a strict per-IP login limiter (8 attempts per 15 minutes) is exactly what stops the V14 brute-force attack, but it penalises every request from that IP equally, legitimate or not.<br>
+<b>What actually happened to us:</b> our functional retest legitimately logs in about 40 times from one IP. The same limiter that defeats V14 locked our own harness out after the first eight logins. We use the documented environment overrides (LOGIN_RATE_MAX and others) for the functional pass, and a separate run with the production defaults to prove the limiter itself. Making registration constant-time for V02 (always running bcrypt) created a similar tension: registration became a CPU sink, so it now has its own limit too. This is the tension a real support team faces when a shared office or NAT IP is locked out after a handful of genuine typos.<br>
+<b>Decision:</b> keep the strict defaults for production and expose them as configuration. <b>Residual risk:</b> a shared-IP office of more than 8 users logging in within 15 minutes will see some genuine logins blocked.</p>
+<h2>7.2 Security vs. developer velocity - object-level authorisation on every route</h2>
+<p><b>The conflict:</b> closing V03/V05 meant an ownership or assignment check on every resource route. The first draft copied a slightly different inline check into each route, and the review found four write routes where the check had simply been forgotten (message, dispute and evidence POST, and refund). This is exactly the process risk the draft predicted.<br>
+<b>Decision:</b> we implemented the recommended shared helper, <code>requireParty(user, {contractId | milestoneId | disputeId}, opts)</code>, and moved every contract-scoped route onto it. It is still a route-level call rather than a full policy engine (ABAC), which we judged too large to build and verify safely in the time available. <b>Residual risk:</b> a <i>new</i> route that forgets to call the helper would reintroduce BOLA. The regression harness checks every existing route for non-party access, but it cannot know about routes that do not exist yet.</p>
+<h2>7.3 Oversight vs. confidentiality - who can see the audit log and the chat</h2>
+<p><b>The conflict:</b> the vulnerable build let any Agency Manager read the platform's entire audit log, and any arbitrator read any contract's chat. Both are useful oversight, and both are cross-tenant confidentiality leaks (V05).<br>
+<b>Decision:</b> confidentiality first. The audit log is admin-only, and contract chat is readable by an arbitrator only once they are assigned to a dispute on that contract. <b>Residual risk:</b> Agency Managers currently see no audit trail of their own team. We recommend a tenant-scoped view as future work (Section 9.3).</p>
+<h2>7.4 Correctness vs. performance and flexibility - the escrow path</h2>
+<p><b>The conflict:</b> row locks serialise concurrent requests on the same milestone. A strict state machine also removes flexibility the draft gave clients: they can no longer self-refund work that has already been delivered (SUBMITTED) or is under dispute.<br>
+<b>Decision:</b> for an escrow ledger, a few hundred milliseconds of added latency on a contested row, and an arbitration step for delivered work, are acceptable prices for eliminating double payment. Verified: exactly 1 of 8 concurrent releases succeeds, a released milestone can be neither disputed nor refunded, and every wallet reconciles with the ledger. <b>Residual risk:</b> lock contention at very high load on one milestone. Clients whose freelancer stops responding after submitting must go through a dispute rather than refund themselves.</p>
+<h2>7.5 Complete list of accepted residual risk</h2>
+<p>Every known residual risk of the shipped v1.0-final build is listed here and rated with the scheme in Section 4.1. None of them re-opens an attack from Sections 4-6. Each is a limit of the design or of a coursework deployment.</p>
+<table>
+<tr><th style="width:5%">#</th><th style="width:18%">Area</th><th>Residual risk and why it is accepted</th><th style="width:9%">Severity</th></tr>
+<tr><td class="id">R1</td><td>CSRF</td><td>The defence is a custom-header check, not a double-submit token. It relies on the CORS allow-list staying strict, and would need a real CSRF token if cookie sessions were ever added. Sufficient for the current bearer-token design.</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R2</td><td>Rate limiting</td><td>Counters are per process and in memory: several API instances behind a load balancer would each allow 8 login attempts, and a restart resets them. Production needs a shared store such as Redis. Shared-IP offices can also be locked out (Section 7.1).</td><td class="sev sev-m">Medium</td></tr>
+<tr><td class="id">R3</td><td>No MFA</td><td>The "MFA-lite" second factor listed in the Scope Pack was not built. A stolen or guessed password is enough to sign in; rate limiting and bcrypt slow guessing but do not replace a second factor.</td><td class="sev sev-m">Medium</td></tr>
+<tr><td class="id">R4</td><td>Password reset</td><td>The reset token is written to the server log instead of being emailed, so anyone who can read the API log can reset any account. Acceptable on a local coursework machine only.</td><td class="sev sev-m">Medium</td></tr>
+<tr><td class="id">R5</td><td>Transport</td><td>The local deployment uses plain HTTP, so tokens cross the loopback interface unencrypted. A real deployment needs HTTPS and HSTS in front of both the UI and the API.</td><td class="sev sev-m">Medium</td></tr>
+<tr><td class="id">R6</td><td>Token storage in the UI</td><td>The refresh token in sessionStorage can be read by any script running in the page. The hash-pinned CSP and text-only rendering are what prevent such a script; a future XSS bug in the UI would expose it.</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R7</td><td>JWT signing</td><td>HS256 uses one shared secret: anyone holding it can mint tokens, and rotating it signs every user out. There is no key-rotation procedure.</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R8</td><td>Login timing</td><td>Equalised (ratio about 1.0 in our runs), not proven constant. Network jitter and the extra database read for a real account remain small side channels.</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R9</td><td>Future routes</td><td>A new contract-scoped route that forgets to call <code>requireParty()</code> would reintroduce BOLA. The harness tests every existing route, not routes that do not exist yet (Section 7.2).</td><td class="sev sev-m">Medium</td></tr>
+<tr><td class="id">R10</td><td>Oversight</td><td>The audit log is admin-only; Agency Managers see no trail of their own team (Section 7.3).</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R11</td><td>Escrow</td><td>Row locks serialise requests on one milestone, and clients cannot self-refund delivered (SUBMITTED) or disputed work; they must go through a dispute (Section 7.4).</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R12</td><td>Arbitrator assignment</td><td>Least-loaded and automatic, with no conflict-of-interest check. An admin can reassign.</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R13</td><td>Message text</td><td>Markup is stripped before storage, so text that looks like a tag (for example <code>a&lt;b&gt;c</code>) loses that part, and literally typed entities such as <code>&amp;amp;</code> are stored as the character they stand for. Clients must render <code>body</code> as text, or use <code>body_html</code>.</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R14</td><td>Registration</td><td>The identical response no longer tells a new user their id; the client must log in.</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R15</td><td>File uploads</td><td>The allow-list is narrow (png/jpeg/gif/pdf) and files are not scanned for malware. A PDF can still carry active content for whoever opens it; downloads are forced as attachments.</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R16</td><td>Seed data and development credentials</td><td>Both builds seed demo accounts with the shared password <code>Password123!</code>, and the compose files use the development database password <code>trustlane_dev</code>. Both must be removed or replaced before any non-local use.</td><td class="sev sev-m">Medium</td></tr>
+<tr><td class="id">R17</td><td>UI settings</td><td>The API base URL can be changed in Settings and is kept in localStorage. The CSP <code>connect-src</code> limits it to the two local APIs, so the page cannot be pointed at another host without editing the file.</td><td class="sev sev-l">Low</td></tr>
+<tr><td class="id">R18</td><td>Operations</td><td>A single API instance with no backups, no monitoring or alerting, and no automated dependency audit in CI. Dependencies are pinned only by the lockfiles.</td><td class="sev sev-l">Low</td></tr>
+</table>
+
+<h1>8. Complex-Problem Attribute Mapping Table (Mandatory)</h1>
+<p>Completed against the exact template in the CY-351 Semester Project Guidelines (section 12.1), using the six attributes the course guide designates for this project (CP1, CP2, CP3, CP5, CP6, CP7).</p>
+<table>
+<tr><th style="width:14%">CP Attribute</th><th style="width:40%">Where evidenced in our work</th><th>Brief justification</th></tr>
+<tr><td class="id">CP1 Depth of knowledge</td><td>JWT design and revocation (V01); PostgreSQL transactions, row locks and constraints (V12, V13); Express 4 async error semantics (availability fix); CORS/CSRF mechanics (V09/V10); magic-byte file validation (V11); parameterised SQL (V07); hash-based CSP and token storage in the frontend (Section 6.5).</td><td>None of these fixes could be copied from a tutorial without understanding why the mechanism behaves as it does. The availability bug is a good example: it only exists because Express 4 does not await handler promises.</td></tr>
+<tr><td class="id">CP2 Conflicting requirements</td><td>Section 7: rate limiting vs. usability, authorisation vs. developer velocity, oversight vs. confidentiality, correctness vs. performance and flexibility.</td><td>Every fix strengthened security at a real, named cost, and we felt several of those costs directly: our own harness was rate-limited, and clients lost self-refund of delivered work.</td></tr>
+<tr><td class="id">CP3 Depth of analysis</td><td>The domain, the 14 vulnerabilities and Chains A-C were invented by the team. The review of our own draft found a double-spend path (release, then dispute, then refund) that the draft's tests never exercised.</td><td>There is no reference solution for this schema's state machine. We had to reason about every transition that moves money, not just the one the original PoC targeted.</td></tr>
+<tr><td class="id">CP5 Outside standard codes</td><td>The state-machine double spend (V12), the mass-assignment chain (A), the self-dealing promo/escrow chain (C) and the cross-tenant and unassigned-arbitrator leaks (V05).</td><td>These are specific to TrustLane's business rules; no scanner or generic checklist would flag them. Chain C is visible only through ledger reconciliation.</td></tr>
+<tr><td class="id">CP6 Diverse stakeholders</td><td>Section 1 (management register) vs. Section 6 (code-level detail); Section 7.3 weighs manager and arbitrator oversight against other tenants' confidentiality; Section 7.4 weighs client flexibility against freelancer protection.</td><td>The report is written for two audiences, and several fixes trade off what different roles legitimately want from the same feature.</td></tr>
+<tr><td class="id">CP7 Interdependence</td><td>Each chain breaks at several links, not one (Section 6.4). Fixing V08's encoding changed what clients must render. The V02 timing fix forced a new rate limit (7.1). Escrow locking affects latency (7.4).</td><td>We verified chains end to end, attempting the later steps even after the first one failed, and reasoned about the side effects of each fix on other modules.</td></tr>
+</table>
+
+<h1>9. Limitations, Lessons Learned and Recommendations</h1>
+<h2>9.1 Known limitations</h2>
+<ul>
+<li>The frontend is a plain HTML/JavaScript page rather than the React/Vite SPA planned in the Scope Pack (Section 6.5 explains the choice). Some screens need an id typed in because the API has no list endpoint for proposals, disputes or withdrawals.</li>
+<li>CSRF protection is a custom-header check rather than a signed double-submit token (R1), and the planned MFA-lite factor was not built (R3).</li>
+<li>The audit log is admin-only rather than tenant-scoped (R10).</li>
+<li>All verification ran on one Windows development machine (Node 22, PostgreSQL 16 in Docker). The containerised hardened build was verified separately with Docker Compose (poc/evidence_hardened_docker.txt). The live demonstration should be run once more on the presentation machine before the viva.</li>
+</ul>
+<h2>9.2 Lessons learned</h2>
+<ul>
+<li>A report must be checked against the shipped code, not the intended code. Three of our Phase 3 draft's claims (the V13 constraint, money duplication closed, identical register responses) described fixes we had planned but not fully made. Running the PoC on a <i>fresh</i> install was what exposed the missing constraint.</li>
+<li>Concurrency bugs are invisible to single-request testing, and so are multi-step state bugs. Our race fix was correct, but the release-dispute-refund path stayed open until we tested every transition that moves money.</li>
+<li>Availability counts as security. A one-line framework quirk (async handlers on Express 4) let any logged-in user stop the service.</li>
+<li>Shared helpers beat copied checks. The four write routes with no party check were simply the routes where nobody had copied the inline check by hand.</li>
+<li>A JWT's claims are only as trustworthy as the moment they were issued, so role must be re-verified against current state on every request.</li>
+</ul>
+<h2>9.3 Recommendations for future work</h2>
+<ul>
+<li>Add the MFA-lite second factor from the Scope Pack, and replace the logged reset token with real email delivery.</li>
+<li>Move rate-limit counters to Redis, and serve everything over HTTPS with HSTS.</li>
+<li>Add list endpoints (proposals per job, disputes per arbitrator, pending withdrawals) so the UI no longer needs typed ids.</li>
+<li>Add a tenant-scoped audit view for Agency Managers, and conflict-of-interest rules for arbitrator assignment.</li>
+<li>Run <code>poc/verify.js</code>, <code>demo/live_demo.sh</code> and <code>node frontend/update-csp.js --check</code> in CI on every push to <code>hardened</code>, and add a lint rule that rejects unwrapped async route handlers and contract-scoped routes that skip <code>requireParty()</code>.</li>
+</ul>
+
+<h1>10. References, Repository Links and Run Instructions</h1>
+<ul>
+<li>Repository: https://github.com/A1Alpha003/TrustLane (private): branches vulnerable (tag v0.2-vuln-complete) and hardened (tag <b>v1.0-final</b>, this submission). Tags v0.1-skeleton and v0.3-hardened mark Phases 1 and 3.</li>
+<li>Ports: vulnerable API 4000, UI 5174, database 5432; hardened API 4100, UI 5173, database 5433 (Docker). Both builds can run at the same time.</li>
+<li>Run the hardened build with Docker: <code>cp .env.hardened.example .env.hardened</code>, replace JWT_SECRET with a generated 64-character hex value (the command is in the file), then <code>docker compose -f docker-compose.hardened.yml up --build</code> and open http://localhost:5173. Compose loads db/schema.sql and db/02-hardened.sql.</li>
+<li>Run the hardened build without Docker: load db/schema.sql and db/02-hardened.sql into an empty PostgreSQL 16 database; in backend-hardened/ run <code>npm install</code>; set DATABASE_URL, a JWT_SECRET of at least 32 characters, <code>PORT=4100</code> and <code>ALLOWED_ORIGINS=http://localhost:5173</code>; run <code>npm run seed &amp;&amp; npm start</code>; serve frontend/ on port 5173 with any static server (README.md).</li>
+<li>Run the vulnerable build for comparison: <code>cp .env.example .env &amp;&amp; docker compose up --build</code> (API 4000, UI 5174).</li>
+<li>Live demonstration: <code>bash demo/live_demo.sh</code>. It exits with status 0 only if all 4 attacks succeed on the vulnerable build and all 4 are blocked on the hardened build (see demo/README.md and demo/sample_transcript.txt).</li>
+<li>Re-run the proofs: <code>bash poc/run_hardened.sh</code> (all checks; start the API with the QA overrides listed in the script), <code>bash poc/run_hardened.sh v14</code> (production rate limits), <code>node poc/verify.js --build vulnerable --api http://localhost:4000 --db &lt;url&gt;</code>, and the original Phase 2 script <code>bash poc/run.sh</code>.</li>
+<li>Prior submissions: docs/01-scope-pack.pdf (Phase 0), docs/02-attack-surface-and-threat-model.pdf (Phase 1), docs/03-findings-log.pdf (Phase 2), docs/04-phase3-draft-report.pdf (Phase 3). All changes since are listed in CHANGES.md.</li>
+<li>OWASP API Security Top 10 (2023) and OWASP Top 10 (2021): categorisation reference for Sections 4-6.</li>
+<li>CY-351 Semester Project Guidelines, Fall 2026, and the Complex Computing Problems Faculty Guide: source of the CP attribute definitions used in Section 8.</li>
+</ul>
+
+<h1>11. Appendices</h1>
+<h2>11.1 Peer contribution statement</h2>
+<p>All three members contributed to both the vulnerable and the hardened builds, following the ownership split agreed in the Scope Pack, and each member also reviewed a second area. Git history on both branches shows commits from all three members across the project period. Each member has read this report and can explain and defend any part of the system in the individual viva.</p>
+<table class="sig">
+<tr><th style="width:20%">Member</th><th style="width:9%">Reg. No.</th><th style="width:31%">Primary ownership</th><th style="width:15%">Also reviewed</th><th>Signature and date</th></tr>
+<tr><td>Anas Zeeshan (Lead)</td><td>231250</td><td>Auth and sessions, admin and audit, CORS/CSRF layer, project management, repository hygiene</td><td>Wallet and ledger</td><td>Signed: Anas Zeeshan (231250), 16/12/2026</td></tr>
+<tr><td>Alyan Gulzar</td><td>231304</td><td>Contracts, milestones and disputes, wallet/escrow ledger, business-logic flaws and fixes</td><td>Auth and API authorisation</td><td>Signed: Alyan Gulzar (231304), 16/12/2026</td></tr>
+<tr><td>Saad Bin Arif</td><td>231310</td><td>Frontend, file/deliverable module, messaging, Docker Compose, API testing and demo scripts</td><td>Contracts and milestones</td><td>Signed: Saad Bin Arif (231310), 16/12/2026</td></tr>
+</table>
+
+<h2>11.2 AI-use disclosure</h2>
+<p>As committed in the Phase 0 Originality and Ethics Declaration, this appendix names each AI tool, what it was used for and which parts of the submission it affected.</p>
+<table>
+<tr><th style="width:18%">Tool</th><th style="width:20%">Purpose</th><th>Parts affected</th></tr>
+<tr><td>Claude Code (Anthropic), model Claude Opus 5.5, December 2026</td><td>Review of the Phase 3 draft against its code; implementing the corrections; the test harness; Phase 4 integration; drafting documents</td><td><b>Hardened code:</b> in backend-hardened/src, <code>http.js</code>, <code>access.js</code> and <code>escrow.js</code> (new); <code>server.js</code>, <code>config.js</code>, <code>ratelimit.js</code>; routes <code>auth.js</code>, <code>users.js</code>, <code>jobs.js</code>, <code>contracts.js</code>, <code>disputes.js</code>, <code>messages.js</code>, <code>wallet.js</code>, <code>files.js</code>, <code>agencies.js</code>, <code>admin.js</code>; also <code>package.json</code>, the <code>Dockerfile</code> port and <code>db/02-hardened.sql</code> (new).<br>
+<b>Frontend (Phase 4 changes):</b> in <code>frontend/index.html</code>, the /health-driven banner, refresh handling for the vulnerable build, Settings presets for the two ports, dispute resolution with an outcome, the refund and dispute states, plain-text message rendering and the recomputed CSP hashes; <code>frontend/update-csp.js</code> (new).<br>
+<b>Configuration and scripts:</b> both compose files (ports), <code>.env.hardened.example</code>, <code>.gitignore</code>, README.md, <code>demo/live_demo.sh</code> (rewritten), <code>demo/README.md</code>, <code>poc/verify.js</code> (new), <code>poc/run_hardened.sh</code>.<br>
+<b>Evidence:</b> ran the harness and the demo on fresh databases, producing <code>poc/evidence_hardened.txt</code>, <code>poc/v14_rate_limit_proof.txt</code>, <code>poc/evidence_hardened_docker.txt</code>, <code>poc/verify_results_vulnerable.txt</code>, <code>poc/draft_build_defects.txt</code> and <code>demo/sample_transcript.txt</code>; drove the browser checks in Section 6.5.<br>
+<b>Documents:</b> drafted this final report (all sections), the revised Phase 3 report, the Individual Viva Preparation Guide and CHANGES.md.</td></tr>
+<tr><td>AI assistant used in Phases 1-3 and for the first Phase 4 frontend [team to confirm the tool name and version before submission]</td><td>Scaffolding code and drafting documents, as declared in Phase 0</td><td>The Phase 1 skeleton (Express app structure, schema and seed), the first hardened implementation (v0.3-hardened), the original <code>poc/run.sh</code> and <code>poc/run_hardened.sh</code>, the first version of <code>frontend/index.html</code>, the first <code>demo/live_demo.sh</code>, and the first drafts of docs/01-04.</td></tr>
+<tr><td>Not AI-generated</td><td>-</td><td>The choice of domain, the fourteen vulnerabilities and the three chains (Scope Pack), the ownership split, and the decisions recorded in Section 7.</td></tr>
+</table>
+<p>Every line of AI-assisted code and every claim in this report has been reviewed by the team, re-run where it is a test result, and can be explained in the individual viva. AI output was not submitted unexamined.</p>
+
+<h2>11.3 Selected evidence</h2>
+<p>Full evidence for every check is in poc/evidence_hardened.txt (hardened, fresh install), poc/v14_rate_limit_proof.txt (production limits), poc/evidence_hardened_docker.txt (Docker Compose) and poc/verify_results_vulnerable.txt (the same harness on the vulnerable build). The original Phase 2 evidence is in poc/evidence.txt. A representative excerpt for the highest-impact finding:</p>
+<pre>VULNERABLE: 8 concurrent POST /milestones/2/release
+  8 succeeded; freelancer credited 576000 (should be 72000)
+  then: dispute RELEASED milestone -> 201, refund -> 200 (client +80000)   = paid twice
+
+HARDENED (v1.0-final, fresh install): same 8 concurrent calls
+  release attempt 1: HTTP 200 {"id":2,"state":"RELEASED","netCents":72000,"feeCents":8000}
+  release attempts 2-8: HTTP 409 {"error":"cannot release from state RELEASED, must be APPROVED"}
+  freelancer balance 0 -> 72000 (exactly once)
+  client1 disputes RELEASED milestone 2 -> HTTP 409 "cannot open a dispute from state RELEASED, must be FUNDED or SUBMITTED"
+  client1 refunds milestone 2           -> HTTP 409 "cannot refund from state RELEASED"   (client +0)
+  reconciliation: 20 wallets, 0 where balance change != SUM(ledger)</pre>
+<p>Excerpt of the live demonstration on the final tree (demo/sample_transcript.txt, exit status 0):</p>
+<pre>PART 1 of 2: VULNERABLE BUILD (API :4000)
+  V07 SQL injection ............ EXPLOIT SUCCEEDED - dumped 9 user rows including bcrypt hashes
+  V03 BOLA ..................... EXPLOIT SUCCEEDED - HTTP 200, full contract and milestone amounts leaked
+  V12 escrow race (5 releases) . EXPLOIT SUCCEEDED - paid out 5x (360000 cents instead of 72000)
+  Chain A ...................... EXPLOIT SUCCEEDED - a Freelancer account now holds Platform Admin rights
+PART 2 of 2: HARDENED BUILD (API :4100)
+  V07 .......................... BLOCKED - the injection is treated as a literal string, no rows leaked
+  V03 .......................... BLOCKED - HTTP 403, ownership check rejected the request
+  V12 .......................... BLOCKED - paid out exactly once (72000), the other 4 requests were rejected
+  Chain A ...................... BLOCKED - HTTP 400, 'role' is not an accepted field
+DEMO COMPLETE - all 4 attacks succeeded on vulnerable, all 4 were blocked on hardened</pre>
+
+<h1>12. Final Submission Checklist</h1>
+<ul>
+<li>Both branches pushed and tagged: vulnerable at v0.2-vuln-complete, hardened at v1.0-final.</li>
+<li>This Final Report (docs/05-final-report.pdf), the Phase 0-3 documents and the Viva Preparation Guide (docs/06-viva-prep-guide.pdf) are under docs/.</li>
+<li>No real environment file is committed: only <code>.env.example</code> and <code>.env.hardened.example</code>; <code>.gitignore</code> excludes every other <code>.env*</code> file.</li>
+<li><code>bash demo/live_demo.sh</code> exits 0 on a fresh database (verified 16/12/2026). Re-run it on the presentation machine before the viva.</li>
+<li>The AI-use appendix (11.2) has the earlier-phase tool name filled in, and each member has reviewed the Viva Preparation Guide for their own area and their reviewer area.</li>
+</ul>
+
+
+</body>
+</html>

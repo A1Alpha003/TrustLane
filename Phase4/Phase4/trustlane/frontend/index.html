@@ -1,0 +1,1161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'sha256-sz/5P3FIV/NjNt/x97Yx+BtRHK2Wc25+2rDE4A+DmMk='; style-src 'sha256-4GgutM1r0FZhykFRe1Jfa+J6nCZR3wqToyZT1mqved8='; connect-src http://localhost:4100 http://127.0.0.1:4100 http://localhost:4000 http://127.0.0.1:4000; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>TrustLane (Phase 4)</title>
+<!--
+  TrustLane frontend (Phase 4 / v1.0-final). Single self-contained file, no build step.
+  Talks to backend-hardened at http://localhost:4100/api/v1 by default; Settings can switch it to the
+  vulnerable build at http://localhost:4000/api/v1. The banner shows whichever build /health reports.
+  Security notes:
+   - CSP allows only this page's own inline <style> and <script> blocks, pinned by SHA-256 hash.
+     If you edit either block, recompute its hash (see README note in the delivery) or the browser will block it.
+   - Every POST/PATCH/DELETE sends X-Requested-With: TrustLaneApp (server-side CSRF check, FIX-V09).
+   - Access token is kept in memory only; refresh token in sessionStorage; 401 triggers one refresh-and-retry.
+   - All server data is rendered with textContent / DOM nodes, never parsed as HTML.
+-->
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--ink:#1d2430;--muted:#5b6575;--line:#dde2ea;--brand:#1f5fbf;--brand-ink:#fff;--ok:#1d7a46;--okbg:#e5f4ec;--err:#a8261d;--errbg:#fbe9e7;--warnbg:#fff6da;--warnline:#e3c35e;--radius:8px}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+header.top{display:flex;align-items:center;gap:.75rem;flex-wrap:wrap;padding:.6rem 1.2rem;background:#14213d;color:#fff}
+header.top h1{font-size:1.15rem;margin:0 .5rem 0 0;letter-spacing:.2px}
+header.top .spacer{flex:1}
+header.top button{background:transparent;color:#fff;border:1px solid #ffffff55}
+header.top button:hover{background:#ffffff1a}
+.badge{display:inline-block;padding:.08rem .5rem;border-radius:999px;font-size:.78rem;font-weight:600;background:#e8ecf3;color:#334}
+.badge.ok{background:var(--okbg);color:var(--ok)}
+.badge.err{background:var(--errbg);color:var(--err)}
+.badge.role{background:#dbe7ff;color:#1a3f86}
+.badge.s-DRAFT{background:#eceff3;color:#444}
+.badge.s-FUNDED{background:#e0ecff;color:#1a4c9c}
+.badge.s-SUBMITTED{background:#fff1cc;color:#7a5600}
+.badge.s-APPROVED{background:#e2f5e9;color:#1d7a46}
+.badge.s-RELEASED{background:#c9ecd7;color:#0f5a30}
+.badge.s-DISPUTED{background:#fbe1dd;color:#a8261d}
+.badge.s-REFUNDED{background:#ece4f7;color:#5b3592}
+.warn{margin:0;padding:.55rem 1.2rem;background:var(--warnbg);border-bottom:1px solid var(--warnline);font-size:.9rem}
+.warn.ok{background:var(--okbg);border-bottom-color:#9fd3b5}
+.warn.err{background:var(--errbg);border-bottom-color:#e4a39c}
+.layout{display:flex;min-height:calc(100vh - 100px)}
+nav.side{width:200px;flex:none;padding:1rem .6rem;border-right:1px solid var(--line);background:var(--panel)}
+nav.side a{display:block;padding:.45rem .7rem;border-radius:6px;color:var(--ink);text-decoration:none;margin-bottom:2px}
+nav.side a:hover{background:#eef2f8}
+nav.side a.active{background:var(--brand);color:var(--brand-ink)}
+main{flex:1;padding:1.2rem 1.5rem;max-width:1100px}
+.auth{max-width:440px;margin:2.5rem auto;padding:0 1rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:1rem 1.1rem;margin-bottom:1rem}
+.card h2,.card h3{margin:.1rem 0 .7rem}
+h2{font-size:1.25rem}h3{font-size:1.05rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}
+.stat{font-size:1.5rem;font-weight:700}
+.muted{color:var(--muted)}
+.small{font-size:.85rem}
+label{display:block;font-size:.85rem;color:var(--muted);margin:.45rem 0 .15rem}
+input,select,textarea{font:inherit;width:100%;padding:.45rem .55rem;border:1px solid #c5ccd8;border-radius:6px;background:#fff;color:var(--ink)}
+textarea{min-height:80px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:2px solid #9bbcf0;border-color:var(--brand)}
+.row{display:flex;gap:.6rem;flex-wrap:wrap;align-items:flex-end}
+.row>*{flex:1;min-width:140px}
+.row>.fit{flex:none;min-width:0}
+button{font:inherit;padding:.42rem .85rem;border-radius:6px;border:1px solid var(--brand);background:var(--brand);color:var(--brand-ink);cursor:pointer;margin:.3rem .3rem 0 0}
+button.secondary{background:#fff;color:var(--brand)}
+button.danger{background:var(--err);border-color:var(--err);color:#fff}
+button.confirming{background:#7a1c15;border-color:#7a1c15;color:#fff}
+button:disabled{opacity:.55;cursor:progress}
+.tabs{display:flex;gap:.3rem;margin-bottom:1rem;flex-wrap:wrap}
+.tabs button{background:#fff;color:var(--brand)}
+.tabs button.active{background:var(--brand);color:#fff}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{text-align:left;padding:.4rem .5rem;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--muted);font-weight:600;font-size:.8rem;text-transform:uppercase;letter-spacing:.3px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+.pos{color:var(--ok)}.neg{color:var(--err)}
+.msg{padding:.5rem .7rem;border-radius:6px;margin:.4rem 0;font-size:.9rem;white-space:pre-wrap;word-break:break-word}
+.msg.error{background:var(--errbg);color:var(--err)}
+.msg.ok{background:var(--okbg);color:var(--ok)}
+.msg.info{background:#eaf1fc;color:#1a3f86}
+.toasts{position:fixed;right:1rem;bottom:1rem;display:flex;flex-direction:column;gap:.4rem;z-index:20;max-width:420px}
+.toasts .msg{box-shadow:0 4px 14px #0002;margin:0}
+.chat{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:.5rem;background:#fafbfc}
+.chat .m{margin:.35rem 0;padding:.4rem .6rem;border-radius:6px;background:#fff;border:1px solid var(--line)}
+.chat .m.mine{background:#eef4ff;border-color:#cfdcf5}
+.chat .who{font-size:.78rem;color:var(--muted)}
+.chat .body{white-space:pre-wrap;word-break:break-word}
+.milestone{border:1px solid var(--line);border-radius:6px;padding:.7rem .8rem;margin:.6rem 0;background:#fcfdfe}
+.milestone .head{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.milestone .head strong{flex:1}
+.note{font-size:.85rem;color:var(--muted);border-left:3px solid var(--line);padding-left:.6rem;margin:.5rem 0}
+details summary{cursor:pointer;color:var(--brand);margin-top:.4rem}
+.hidden{display:none !important}
+code{background:#eef1f5;padding:.05rem .3rem;border-radius:4px;font-size:.85em}
+@media (max-width:760px){.layout{flex-direction:column}nav.side{width:auto;display:flex;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line)}main{padding:1rem}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>TrustLane</h1>
+  <span id="health" class="badge">API: checking...</span>
+  <span class="spacer"></span>
+  <span id="userchip"></span>
+  <button id="settingsBtn" type="button">Settings</button>
+  <button id="logout" type="button" class="hidden">Sign out</button>
+</header>
+<p id="banner" class="warn" role="note">Checking which API build is connected... Educational project, synthetic data, run on localhost only.</p>
+<div id="settings" class="auth hidden"></div>
+<div id="auth" class="auth hidden"></div>
+<div id="app" class="layout hidden">
+  <nav id="nav" class="side" aria-label="Main"></nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<script>
+'use strict';
+(() => {
+  // ---------------------------------------------------------------------------
+  // Config. The API base URL is not secret, so it may live in localStorage.
+  // NOTE: if you point the UI at another host, also add it to connect-src in the
+  // Content-Security-Policy meta tag at the top of this file, or the browser blocks it.
+  // ---------------------------------------------------------------------------
+  const HARDENED_API = 'http://localhost:4100/api/v1';
+  const VULNERABLE_API = 'http://localhost:4000/api/v1';
+  const DEFAULT_API = HARDENED_API;
+  const LS_API = 'tl_api_base';
+  const SS_REFRESH = 'tl_refresh';
+  const DEMO_PASSWORD = 'Password123!';
+  const DEMO_ACCOUNTS = ['admin', 'client1', 'client2', 'free1', 'free2', 'mgr1', 'mgr2', 'arb1', 'arb2'].map((n) => n + '@trustlane.test');
+  const ROLES = ['client', 'freelancer', 'agency_manager', 'arbitrator', 'admin'];
+  const MAX_UPLOAD = 10 * 1024 * 1024;
+  const UPLOAD_EXT = /\.(png|jpe?g|gif|pdf)$/i;
+
+  const isValidBase = (v) => {
+    try { const u = new URL(v); return (u.protocol === 'http:' || u.protocol === 'https:') && !u.username && !u.password && !u.search && !u.hash; }
+    catch (e) { return false; }
+  };
+  let apiBase = (() => { const v = localStorage.getItem(LS_API); return v && isValidBase(v) ? v.replace(/\/+$/, '') : DEFAULT_API; })();
+
+  // Session state. The access token is ONLY ever held in this closure variable (memory);
+  // the refresh token lives in sessionStorage so a reload keeps you signed in, and it dies with the tab.
+  let access = null;
+  let me = null;
+  let refreshInflight = null;
+
+  const $ = (id) => document.getElementById(id);
+
+  // ---------------------------------------------------------------------------
+  // Safe DOM builder. Server data is only ever placed with text nodes / textContent.
+  // No HTML-string sinks are used anywhere in this file.
+  // ---------------------------------------------------------------------------
+  function h(tag, props, ...kids) {
+    const el = document.createElement(tag);
+    if (props) {
+      for (const [k, v] of Object.entries(props)) {
+        if (v == null || v === false) continue;
+        if (k === 'class') el.className = v;
+        else if (k === 'text') el.textContent = String(v);
+        else if (k === 'on') for (const [ev, fn] of Object.entries(v)) el.addEventListener(ev, fn);
+        else if (/^on/i.test(k)) throw new Error('inline handlers are not allowed');
+        else if (v === true) el.setAttribute(k, '');
+        else el.setAttribute(k, String(v));
+      }
+    }
+    for (const c of kids.flat(Infinity)) {
+      if (c == null || c === false) continue;
+      el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+    }
+    return el;
+  }
+  const clear = (el) => { el.replaceChildren(); return el; };
+  const field = (labelText, input) => h('div', null, h('label', null, labelText, input));
+  const input = (name, attrs = {}) => h('input', { name, ...attrs });
+
+  // ---------------------------------------------------------------------------
+  // Formatting / parsing
+  // ---------------------------------------------------------------------------
+  const money = (cents) => {
+    const n = Number(cents);
+    if (!Number.isFinite(n)) return '-';
+    const s = (Math.abs(n) / 100).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return (n < 0 ? '-$' : '$') + s;
+  };
+  // Parses "12", "12.5", "12.50" into integer cents without float drift.
+  function toCents(str) {
+    const s = String(str).trim();
+    if (!/^\d{1,9}(\.\d{1,2})?$/.test(s)) throw new UIError('Enter an amount like 25 or 25.50');
+    const [whole, frac = ''] = s.split('.');
+    const cents = Number(whole) * 100 + Number((frac + '00').slice(0, 2));
+    if (cents <= 0) throw new UIError('Amount must be greater than zero');
+    return cents;
+  }
+  const when = (s) => { if (!s) return '-'; const d = new Date(s); return isNaN(d) ? String(s) : d.toLocaleString(); };
+  const idOf = (v, what = 'ID') => {
+    const s = String(v ?? '').trim();
+    if (!/^[1-9]\d{0,9}$/.test(s)) throw new UIError(what + ' must be a positive whole number');
+    return s;
+  };
+  // Message bodies arrive as plain text (the hardened server strips markup and stores the raw
+  // characters; it also sends an HTML-escaped body_html that this page does not need). They are only
+  // ever placed with textContent, so even the vulnerable build's raw HTML (V08) shows as inert text.
+  const randomKey = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+
+  // ---------------------------------------------------------------------------
+  // API client
+  // ---------------------------------------------------------------------------
+  class UIError extends Error {}
+  class ApiError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+  const MUTATING = new Set(['POST', 'PATCH', 'PUT', 'DELETE']);
+
+  async function rawFetch(path, opts = {}) {
+    const method = (opts.method || 'GET').toUpperCase();
+    const headers = { Accept: 'application/json', ...(opts.headers || {}) };
+    // FIX-V09 contract: the server rejects state-changing requests without this header.
+    if (MUTATING.has(method)) headers['X-Requested-With'] = 'TrustLaneApp';
+    if (access && opts.auth !== false) headers.Authorization = 'Bearer ' + access;
+    let body;
+    if (opts.form) body = opts.form; // multipart: the browser sets the boundary header itself
+    else if (opts.body !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(opts.body); }
+    try {
+      return await fetch(apiBase + path, { method, headers, body, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
+    } catch (e) {
+      throw new ApiError(0, 'Could not reach the API at ' + apiBase + '. Check that the API is running and that this page is opened from an allowed origin (http://localhost:5173).');
+    }
+  }
+
+  async function readError(r) {
+    let msg = '';
+    try {
+      const d = await r.clone().json();
+      if (d && typeof d.error === 'string') msg = d.error;
+      if (d && Array.isArray(d.detail)) {
+        const parts = d.detail.map((i) => (i && i.message ? (Array.isArray(i.path) && i.path.length ? i.path.join('.') + ': ' : '') + i.message : '')).filter(Boolean);
+        if (parts.length) msg += ' (' + parts.join('; ') + ')';
+      }
+    } catch (e) { /* not JSON */ }
+    const prefix = {
+      400: 'Invalid request', 401: 'Sign-in failed', 402: 'Insufficient funds', 403: 'Not allowed', 404: 'Not found',
+      409: 'Conflict', 413: 'File too large', 415: 'Unsupported file type', 429: 'Too many requests'
+    }[r.status] || (r.status >= 500 ? 'Server error' : 'Request failed');
+    let text = prefix + ' (' + r.status + ')' + (msg ? ': ' + msg : '');
+    if (r.status === 429) text += '. Wait a while before trying again.';
+    if (r.status === 403 && /anti-CSRF/i.test(msg)) text += '. The X-Requested-With header was stripped; check proxies or extensions.';
+    return text;
+  }
+
+  // One refresh at a time: refresh tokens are single-use (rotated), so two parallel refreshes
+  // with the same token would make the second one fail and sign the user out.
+  function refreshSession() {
+    if (!refreshInflight) {
+      refreshInflight = (async () => {
+        const rt = sessionStorage.getItem(SS_REFRESH);
+        if (!rt) return false;
+        let r;
+        try {
+          r = await fetch(apiBase + '/auth/refresh', {
+            method: 'POST', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'TrustLaneApp' },
+            body: JSON.stringify({ refreshToken: rt })
+          });
+        } catch (e) { return false; }
+        if (!r.ok) { sessionStorage.removeItem(SS_REFRESH); access = null; return false; }
+        const d = await r.json();
+        if (!d.accessToken) return false;
+        access = d.accessToken;
+        // The hardened build rotates the refresh token on every use and returns the new one. The
+        // vulnerable build (VULN-V01, backend/ is left unchanged on purpose) returns only an access
+        // token and keeps the old refresh token valid forever, so keep the one we already have.
+        if (d.refreshToken) sessionStorage.setItem(SS_REFRESH, d.refreshToken);
+        return true;
+      })().finally(() => { refreshInflight = null; });
+    }
+    return refreshInflight;
+  }
+
+  async function api(path, opts = {}) {
+    let r = await rawFetch(path, opts);
+    if (r.status === 401 && opts.auth !== false) {
+      // Access token expired or revoked (token_version bump): refresh once and retry once.
+      if (await refreshSession()) r = await rawFetch(path, opts);
+      if (r.status === 401) {
+        const why = await readError(r);
+        endSession('Your session ended. Please sign in again.');
+        const err = new ApiError(401, why); err.handled = true; throw err;
+      }
+    }
+    if (!r.ok) throw new ApiError(r.status, await readError(r));
+    if (opts.raw) return r;
+    const text = await r.text();
+    if (!text) return null;
+    try { return JSON.parse(text); } catch (e) { throw new ApiError(r.status, 'Unexpected non-JSON response from the API'); }
+  }
+  const get = (p) => api(p);
+  const post = (p, body, extra = {}) => api(p, { method: 'POST', body: body ?? {}, ...extra });
+  const patch = (p, body) => api(p, { method: 'PATCH', body });
+
+  // ---------------------------------------------------------------------------
+  // Feedback helpers
+  // ---------------------------------------------------------------------------
+  function toast(text, kind = 'info', ms = 6000) {
+    const t = h('div', { class: 'msg ' + kind, role: kind === 'error' ? 'alert' : 'status' }, text);
+    $('toasts').append(t);
+    setTimeout(() => t.remove(), ms);
+  }
+  const errMsg = (e) => (e instanceof ApiError || e instanceof UIError ? e.message : 'Unexpected error: ' + (e && e.message ? e.message : e));
+
+  // Runs an async action from a button or form, disables the trigger while it runs, and
+  // shows errors inline (if an output box is given) and as a toast.
+  async function run(trigger, out, fn) {
+    if (trigger) trigger.disabled = true;
+    if (out) clear(out);
+    try {
+      const res = await fn();
+      return res;
+    } catch (e) {
+      if (e && e.handled) return; // session already ended and the user was told
+      const m = errMsg(e);
+      if (out) out.append(h('div', { class: 'msg error', role: 'alert' }, m)); else toast(m, 'error', 9000);
+    } finally {
+      if (trigger && trigger.isConnected) trigger.disabled = false;
+    }
+  }
+  const okBox = (out, text) => { clear(out).append(h('div', { class: 'msg ok', role: 'status' }, text)); };
+
+  // Two-step button for money movement and privileged actions (no blocking browser dialogs).
+  function confirmButton(label, cls, onConfirm) {
+    const b = h('button', { type: 'button', class: cls ?? 'danger' }, label);
+    let armed = false, timer;
+    b.addEventListener('click', () => {
+      if (!armed) {
+        armed = true; b.textContent = 'Click again to confirm'; b.classList.add('confirming');
+        timer = setTimeout(() => { armed = false; b.textContent = label; b.classList.remove('confirming'); }, 4000);
+        return;
+      }
+      clearTimeout(timer); armed = false; b.textContent = label; b.classList.remove('confirming');
+      onConfirm(b);
+    });
+    return b;
+  }
+
+  function form(children, onSubmit, submitLabel, extraButtons) {
+    const out = h('div');
+    const btn = h('button', { type: 'submit' }, submitLabel);
+    const f = h('form', { novalidate: true }, children, h('div', null, btn, extraButtons || null), out);
+    f.addEventListener('submit', (ev) => { ev.preventDefault(); run(btn, out, () => onSubmit(new FormData(f), out, f)); });
+    return f;
+  }
+
+  const table = (heads, rows, empty = 'Nothing to show.') => {
+    if (!rows.length) return h('p', { class: 'muted' }, empty);
+    return h('div', { class: 'tablewrap' }, h('table', null,
+      h('thead', null, h('tr', null, heads.map((x) => (typeof x === 'string' ? h('th', null, x) : h('th', { class: x.cls }, x.t))))),
+      h('tbody', null, rows)));
+  };
+  const td = (v, cls) => h('td', cls ? { class: cls } : null, v);
+  const stateBadge = (s) => h('span', { class: 'badge s-' + String(s).replace(/[^A-Z_]/g, '') }, String(s));
+  const card = (title, ...kids) => h('section', { class: 'card' }, title ? h('h3', null, title) : null, kids);
+  const note = (text) => h('p', { class: 'note' }, text);
+
+  // Small per-user, per-tab memory of IDs the backend has no list endpoint for.
+  const memKey = (k) => 'tl_' + k + '_' + (me ? me.id : 'anon');
+  const memGet = (k) => { try { return JSON.parse(sessionStorage.getItem(memKey(k)) || '[]'); } catch (e) { return []; } };
+  const memPush = (k, item) => { const a = memGet(k); a.unshift(item); sessionStorage.setItem(memKey(k), JSON.stringify(a.slice(0, 50))); };
+
+  // Public user lookup cache (GET /users/:id returns only id, full_name, role).
+  const userCache = new Map();
+  function userLabel(id) {
+    const key = String(id);
+    if (!userCache.has(key)) userCache.set(key, get('/users/' + encodeURIComponent(key)).catch(() => null));
+    const span = h('span', null, '#' + key);
+    userCache.get(key).then((u) => { if (u && u.full_name) span.textContent = u.full_name + ' (#' + key + ')'; });
+    return span;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Roles and navigation. The server enforces every rule; the UI only hides what a role cannot use.
+  // ---------------------------------------------------------------------------
+  const can = {
+    postJob: () => ['client', 'agency_manager'].includes(me.role),
+    propose: () => ['freelancer', 'agency_manager'].includes(me.role),
+    acceptProposal: () => ['client', 'agency_manager'].includes(me.role),
+    clientActions: () => ['client', 'agency_manager'].includes(me.role),
+    freelancerActions: () => ['freelancer', 'agency_manager'].includes(me.role),
+    contracts: () => ['client', 'freelancer', 'agency_manager', 'admin'].includes(me.role),
+    reviewDisputes: () => ['arbitrator', 'admin'].includes(me.role),
+    agency: () => ['agency_manager', 'admin'].includes(me.role) || me.agency_id != null,
+    admin: () => me.role === 'admin'
+  };
+  const NAV = [
+    ['dashboard', 'Dashboard', () => true],
+    ['jobs', 'Jobs', () => true],
+    ['contracts', 'Contracts', () => can.contracts()],
+    ['wallet', 'Wallet', () => true],
+    ['disputes', 'Disputes', () => true],
+    ['agency', 'Agency', () => can.agency()],
+    ['admin', 'Admin', () => can.admin()],
+    ['profile', 'Profile', () => true]
+  ];
+
+  // ---------------------------------------------------------------------------
+  // Session lifecycle
+  // ---------------------------------------------------------------------------
+  function endSession(message) {
+    access = null; me = null; userCache.clear();
+    sessionStorage.removeItem(SS_REFRESH);
+    showAuth();
+    if (message) toast(message, 'info');
+  }
+
+  async function startSession(tokens) {
+    access = tokens.accessToken;
+    sessionStorage.setItem(SS_REFRESH, tokens.refreshToken);
+    await loadMe();
+    showApp();
+  }
+  async function loadMe() { me = await get('/me'); renderUserChip(); }
+
+  async function logout() {
+    try { await rawFetch('/auth/logout', { method: 'POST', body: {} }); } catch (e) { /* revoke best-effort */ }
+    endSession('Signed out. All your sessions were revoked on the server.');
+  }
+
+  function renderUserChip() {
+    const box = clear($('userchip'));
+    if (!me) return;
+    box.append(h('span', null, me.full_name || me.email, ' '), h('span', { class: 'badge role' }, me.role));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Auth screens
+  // ---------------------------------------------------------------------------
+  function showAuth(tab) {
+    $('app').classList.add('hidden'); $('logout').classList.add('hidden');
+    clear($('userchip'));
+    const root = clear($('auth')); root.classList.remove('hidden');
+    const body = h('div');
+    const tabs = [['login', 'Sign in'], ['register', 'Register'], ['forgot', 'Forgot password'], ['reset', 'Reset password']];
+    const bar = h('div', { class: 'tabs', role: 'tablist' });
+    const select = (k) => {
+      for (const b of bar.children) b.classList.toggle('active', b.dataset.k === k);
+      clear(body).append(AUTH_VIEWS[k]((x) => select(x)));
+    };
+    for (const [k, label] of tabs) {
+      const b = h('button', { type: 'button', role: 'tab' }, label); b.dataset.k = k;
+      b.addEventListener('click', () => select(k)); bar.append(b);
+    }
+    root.append(h('div', { class: 'card' }, h('h2', null, 'TrustLane'), bar, body));
+    select(tab || 'login');
+  }
+
+  const AUTH_VIEWS = {
+    login() {
+      const email = input('email', { type: 'email', autocomplete: 'username', required: true });
+      const pw = input('password', { type: 'password', autocomplete: 'current-password', required: true });
+      const demo = h('select', null, h('option', { value: '' }, 'Fill a demo account (seed data)...'), DEMO_ACCOUNTS.map((a) => h('option', { value: a }, a)));
+      demo.addEventListener('change', () => { if (demo.value) { email.value = demo.value; pw.value = DEMO_PASSWORD; } });
+      return form([field('Email', email), field('Password', pw), field('Demo accounts', demo)], async (fd) => {
+        if (!fd.get('email') || !fd.get('password')) throw new UIError('Enter your email and password');
+        const r = await rawFetch('/auth/login', { method: 'POST', auth: false, body: { email: String(fd.get('email')).trim(), password: fd.get('password') } });
+        if (!r.ok) throw new ApiError(r.status, await readError(r));
+        await startSession(await r.json());
+      }, 'Sign in');
+    },
+    register(go) {
+      const role = h('select', { name: 'role' }, h('option', { value: 'client' }, 'Client (I want to hire)'), h('option', { value: 'freelancer' }, 'Freelancer (I want to work)'));
+      return form([
+        field('Full name', input('fullName', { autocomplete: 'name', maxlength: 200 })),
+        field('Email', input('email', { type: 'email', autocomplete: 'email' })),
+        field('Password (at least 8 characters)', input('password', { type: 'password', autocomplete: 'new-password', minlength: 8 })),
+        field('Account type', role),
+        note('Agency manager, arbitrator and admin roles can only be granted by a platform admin.')
+      ], async (fd, out) => {
+        const pw = String(fd.get('password') || '');
+        if (pw.length < 8) throw new UIError('Password must be at least 8 characters');
+        const r = await rawFetch('/auth/register', { method: 'POST', auth: false, body: { fullName: String(fd.get('fullName') || '').trim(), email: String(fd.get('email') || '').trim(), password: pw, role: fd.get('role') } });
+        if (!r.ok) throw new ApiError(r.status, await readError(r));
+        // Deliberately the same message whether or not the email was new (anti-enumeration).
+        okBox(out, 'If this email was not already registered, your account has been created. You can now sign in.');
+        setTimeout(() => go('login'), 2500);
+      }, 'Create account');
+    },
+    forgot(go) {
+      return form([
+        field('Email', input('email', { type: 'email', autocomplete: 'email' })),
+        note('A reset token valid for 15 minutes is generated. In this local build it is not emailed: read it from the API log (docker compose -f docker-compose.hardened.yml logs api).')
+      ], async (fd, out) => {
+        await post('/auth/forgot', { email: String(fd.get('email') || '').trim() }, { auth: false });
+        okBox(out, 'If an account exists for that email, a reset token has been issued.');
+        setTimeout(() => go('reset'), 2500);
+      }, 'Request reset token');
+    },
+    reset(go) {
+      return form([
+        field('Email', input('email', { type: 'email', autocomplete: 'email' })),
+        field('Reset token', input('token', { autocomplete: 'one-time-code', spellcheck: 'false' })),
+        field('New password (at least 8 characters)', input('newPassword', { type: 'password', autocomplete: 'new-password' }))
+      ], async (fd, out) => {
+        if (String(fd.get('newPassword') || '').length < 8) throw new UIError('Password must be at least 8 characters');
+        await post('/auth/reset', { email: String(fd.get('email') || '').trim(), token: String(fd.get('token') || '').trim(), newPassword: fd.get('newPassword') }, { auth: false });
+        okBox(out, 'Password changed. Every existing session for this account was revoked. Please sign in.');
+        setTimeout(() => go('login'), 2500);
+      }, 'Set new password');
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // App shell + hash router
+  // ---------------------------------------------------------------------------
+  function showApp() {
+    $('auth').classList.add('hidden');
+    $('app').classList.remove('hidden'); $('logout').classList.remove('hidden');
+    renderNav();
+    route();
+  }
+
+  function renderNav() {
+    const nav = clear($('nav'));
+    for (const [k, label, ok] of NAV) if (ok()) nav.append(h('a', { href: '#/' + k, 'data-k': k }, label));
+  }
+
+  let routeSeq = 0;
+  async function route() {
+    if (!me) return;
+    const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+    let [view, arg] = parts;
+    const entry = NAV.find((n) => n[0] === view);
+    if (!entry || !entry[2]()) { view = 'dashboard'; arg = undefined; if (location.hash !== '#/dashboard') { history.replaceState(null, '', '#/dashboard'); } }
+    for (const a of $('nav').children) a.classList.toggle('active', a.getAttribute('data-k') === view);
+    const seq = ++routeSeq;
+    const main = clear($('main'));
+    const holder = h('div');
+    main.append(holder);
+    try {
+      const node = await VIEWS[view](arg);
+      if (seq === routeSeq) holder.replaceWith(node);
+    } catch (e) {
+      if (seq === routeSeq && me) holder.replaceWith(h('div', { class: 'msg error', role: 'alert' }, errMsg(e)));
+    }
+    main.focus({ preventScroll: true });
+  }
+  const rerender = () => route();
+
+  // ---------------------------------------------------------------------------
+  // Views
+  // ---------------------------------------------------------------------------
+  const VIEWS = {};
+
+  VIEWS.dashboard = async () => {
+    const [wallet, contracts, jobs] = await Promise.all([
+      get('/wallet').catch(() => null),
+      can.contracts() ? get('/contracts').catch(() => null) : Promise.resolve(null),
+      get('/jobs').catch(() => null)
+    ]);
+    const tips = {
+      client: ['Post a job, then accept a freelancer\'s proposal by its ID.', 'Add milestones to a contract, fund them into escrow, approve delivered work and release payment.'],
+      freelancer: ['Browse open jobs and send proposals.', 'Submit funded milestones, upload deliverables and message your client.'],
+      agency_manager: ['Create or manage your agency, invite members and check the agency wallet.', 'You can post jobs and send proposals as well.'],
+      arbitrator: ['Review disputes assigned to you: read evidence and record a resolution.', 'You can read a contract\'s message history when handling its dispute.'],
+      admin: ['Manage user roles, platform fees and withdrawals.', 'Review the audit log.']
+    }[me.role] || [];
+    const active = contracts ? contracts.length : null;
+    return h('div', null,
+      h('h2', null, 'Welcome, ', me.full_name || me.email),
+      h('div', { class: 'grid' },
+        card('Wallet balance', h('div', { class: 'stat' }, wallet ? money(wallet.balanceCents) : '-'), h('a', { href: '#/wallet' }, 'Open wallet')),
+        active !== null ? card('My contracts', h('div', { class: 'stat' }, String(active)), h('a', { href: '#/contracts' }, 'Open contracts')) : null,
+        card('Open jobs', h('div', { class: 'stat' }, jobs ? String(jobs.length) : '-'), h('a', { href: '#/jobs' }, 'Browse jobs'))
+      ),
+      card('What you can do as ' + me.role.replace('_', ' '), h('ul', null, tips.map((t) => h('li', null, t)))));
+  };
+
+  // ----- Jobs -----
+  VIEWS.jobs = async (jobId) => {
+    if (jobId) return jobDetail(jobId);
+    const results = h('div');
+    const q = input('q', { type: 'search', placeholder: 'Search title or description' });
+    const cat = input('category', { placeholder: 'e.g. web, design, backend' });
+    const sort = h('select', { name: 'sort' }, h('option', { value: 'created_at' }, 'Newest'), h('option', { value: 'budget_cents' }, 'Budget'), h('option', { value: 'title' }, 'Title'));
+    const search = async (fd) => {
+      const p = new URLSearchParams();
+      if (fd.get('q')) p.set('q', fd.get('q'));
+      if (fd.get('category')) p.set('category', fd.get('category'));
+      p.set('sort', fd.get('sort'));
+      const rows = await get('/jobs?' + p.toString());
+      clear(results).append(table(['ID', 'Title', 'Category', { t: 'Budget', cls: 'num' }, 'Posted', ''],
+        rows.map((j) => h('tr', null, td('#' + j.id), td(j.title), td(j.category), td(money(j.budget_cents), 'num'), td(when(j.created_at)),
+          td(h('a', { href: '#/jobs/' + encodeURIComponent(j.id) }, 'View')))), 'No open jobs match.'));
+    };
+    const searchForm = form(h('div', { class: 'row' }, field('Search', q), field('Category', cat), field('Sort by', sort)), search, 'Search');
+    const page = h('div', null, h('h2', null, 'Jobs'), card('Open jobs', searchForm, results));
+    if (can.postJob()) {
+      page.append(card('Post a job', form([
+        field('Title', input('title', { maxlength: 200 })),
+        field('Description', h('textarea', { name: 'description' })),
+        h('div', { class: 'row' }, field('Category', input('category', { placeholder: 'general' })), field('Budget ($)', input('budget', { inputmode: 'decimal', placeholder: '1200' })))
+      ], async (fd, out, f) => {
+        const title = String(fd.get('title') || '').trim(), description = String(fd.get('description') || '').trim();
+        if (!title || !description) throw new UIError('Title and description are required');
+        const j = await post('/jobs', { title, description, category: String(fd.get('category') || '').trim() || undefined, budgetCents: toCents(fd.get('budget')) });
+        f.reset(); okBox(out, 'Job #' + j.id + ' posted.');
+        await search(new FormData(searchForm));
+      }, 'Post job')));
+    }
+    if (can.acceptProposal()) page.append(acceptProposalCard());
+    if (can.propose()) page.append(myProposalsCard());
+    await search(new FormData(searchForm));
+    return page;
+  };
+
+  function acceptProposalCard() {
+    return card('Accept a proposal',
+      note('The API has no endpoint to list proposals on a job, so ask the freelancer for the proposal ID they received. Accepting creates a contract and moves the job to IN_PROGRESS. Only the client who posted the job can accept.'),
+      form(field('Proposal ID', input('pid', { inputmode: 'numeric' })), async (fd, out) => {
+        const c = await post('/proposals/' + idOf(fd.get('pid'), 'Proposal ID') + '/accept');
+        clear(out).append(h('div', { class: 'msg ok' }, 'Contract #' + c.id + ' created for ' + money(c.total_cents) + '. ', h('a', { href: '#/contracts/' + encodeURIComponent(c.id) }, 'Open contract')));
+      }, 'Accept proposal'));
+  }
+
+  function myProposalsCard() {
+    const list = memGet('proposals');
+    return card('My proposals (this browser tab)',
+      note('Share a proposal ID with the client so they can accept it.'),
+      table(['Proposal', 'Job', { t: 'Price', cls: 'num' }, 'Sent'], list.map((p) => h('tr', null, td('#' + p.id), td(h('a', { href: '#/jobs/' + encodeURIComponent(p.jobId) }, '#' + p.jobId)), td(money(p.price), 'num'), td(when(p.at)))), 'None sent from this tab yet.'));
+  }
+
+  async function jobDetail(jobId) {
+    const id = idOf(jobId, 'Job ID');
+    const j = await get('/jobs/' + id);
+    const page = h('div', null, h('p', null, h('a', { href: '#/jobs' }, 'Back to jobs')),
+      card(null, h('h2', null, j.title, ' ', h('span', { class: 'badge' }, j.status)),
+        h('p', { class: 'muted small' }, 'Job #', String(j.id), ' · ', j.category, ' · posted ', when(j.created_at), ' by ', userLabel(j.client_id)),
+        h('p', { class: 'stat' }, money(j.budget_cents)),
+        h('p', { class: 'body' }, j.description)));
+    const mine = String(j.client_id) === String(me.id);
+    if (can.propose() && !mine && j.status === 'OPEN') {
+      page.append(card('Send a proposal', form([
+        field('Cover letter', h('textarea', { name: 'coverLetter' })),
+        field('Your price ($)', input('price', { inputmode: 'decimal' }))
+      ], async (fd, out, f) => {
+        const coverLetter = String(fd.get('coverLetter') || '').trim();
+        if (!coverLetter) throw new UIError('Write a cover letter');
+        const p = await post('/jobs/' + id + '/proposals', { coverLetter, priceCents: toCents(fd.get('price')) });
+        memPush('proposals', { id: p.id, jobId: j.id, price: p.price_cents, at: p.created_at });
+        f.reset(); okBox(out, 'Proposal #' + p.id + ' sent. Give this ID to the client so they can accept it.');
+      }, 'Send proposal')));
+    }
+    if (mine && can.acceptProposal() && j.status === 'OPEN') page.append(acceptProposalCard());
+    return page;
+  }
+
+  // ----- Contracts -----
+  VIEWS.contracts = async (cid) => {
+    if (cid) return contractDetail(cid);
+    const rows = await get('/contracts');
+    const page = h('div', null, h('h2', null, 'Contracts'),
+      card('My contracts', table(['ID', 'Job', 'Client', 'Freelancer', { t: 'Total', cls: 'num' }, 'Created', ''],
+        rows.map((c) => h('tr', null, td('#' + c.id), td(h('a', { href: '#/jobs/' + encodeURIComponent(c.job_id) }, '#' + c.job_id)), td(userLabel(c.client_id)), td(userLabel(c.freelancer_id)),
+          td(money(c.total_cents), 'num'), td(when(c.created_at)), td(h('a', { href: '#/contracts/' + encodeURIComponent(c.id) }, 'Open')))),
+        'You are not a party to any contract yet.')));
+    if (me.role === 'admin') {
+      page.append(card('Open any contract (admin)', form(field('Contract ID', input('cid', { inputmode: 'numeric' })), async (fd) => {
+        location.hash = '#/contracts/' + idOf(fd.get('cid'), 'Contract ID');
+      }, 'Open')));
+    }
+    return page;
+  };
+
+  // Idempotency keys for release: one per milestone, reused only if the previous attempt never
+  // got an answer (network failure), so a retry cannot pay twice.
+  const releaseKeys = new Map();
+  async function releaseMilestone(mid) {
+    let key = releaseKeys.get(mid);
+    if (!key) { key = randomKey(); releaseKeys.set(mid, key); }
+    try {
+      const r = await post('/milestones/' + mid + '/release', {}, { headers: { 'Idempotency-Key': key } });
+      releaseKeys.delete(mid);
+      return r;
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 0) releaseKeys.delete(mid);
+      throw e;
+    }
+  }
+
+  async function downloadFile(fileId, fallbackName) {
+    const r = await api('/files/' + encodeURIComponent(fileId), { raw: true });
+    const blob = await r.blob();
+    let name = fallbackName || ('file-' + fileId);
+    const cd = r.headers.get('Content-Disposition') || '';
+    const m = /filename="([^"]+)"/.exec(cd);
+    if (m) name = m[1];
+    name = name.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const url = URL.createObjectURL(blob);
+    const a = h('a', { href: url, download: name, class: 'hidden' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  async function contractDetail(cid) {
+    const id = idOf(cid, 'Contract ID');
+    const c = await get('/contracts/' + id);
+    const isClient = String(c.client_id) === String(me.id);
+    const isFreelancer = String(c.freelancer_id) === String(me.id);
+    const isParty = isClient || isFreelancer;
+    const reload = () => rerender();
+    const funded = c.milestones.reduce((s, m) => s + Number(m.amount_cents), 0);
+
+    const head = card(null, h('h2', null, 'Contract #', String(c.id)),
+      h('p', null, 'Client: ', userLabel(c.client_id), isClient ? ' (you)' : '', h('br'), 'Freelancer: ', userLabel(c.freelancer_id), isFreelancer ? ' (you)' : ''),
+      h('p', { class: 'muted small' }, 'Job ', h('a', { href: '#/jobs/' + encodeURIComponent(c.job_id) }, '#' + c.job_id), ' · created ', when(c.created_at)),
+      h('p', null, 'Contract value ', h('strong', null, money(c.total_cents)), ' · milestones total ', h('strong', null, money(funded))),
+      !isParty ? note('You are viewing this contract as an admin. Milestone actions are limited to the parties.') : null);
+
+    const ms = card('Milestones');
+    if (!c.milestones.length) ms.append(h('p', { class: 'muted' }, 'No milestones yet.'));
+    for (const m of c.milestones) ms.append(milestoneBox(m, { isClient, isFreelancer, isParty, reload }));
+    if (isClient && can.clientActions()) {
+      ms.append(h('h3', null, 'Add a milestone'), form(h('div', { class: 'row' }, field('Title', input('title')), field('Amount ($)', input('amount', { inputmode: 'decimal' }))), async (fd) => {
+        const title = String(fd.get('title') || '').trim();
+        if (!title) throw new UIError('Milestone title is required');
+        await post('/contracts/' + id + '/milestones', { title, amountCents: toCents(fd.get('amount')) });
+        toast('Milestone added (DRAFT). Fund it to move money into escrow.', 'ok');
+        reload();
+      }, 'Add milestone'));
+    }
+    return h('div', null, h('p', null, h('a', { href: '#/contracts' }, 'Back to contracts')), head, ms, messagesCard(id, isParty));
+  }
+
+  function milestoneBox(m, ctx) {
+    const { isClient, isFreelancer, isParty, reload } = ctx;
+    const out = h('div');
+    const actions = h('div');
+    const act = (label, fn, cls) => {
+      const b = h('button', { type: 'button', class: cls || '' }, label);
+      b.addEventListener('click', () => run(b, out, async () => { await fn(); reload(); }));
+      return b;
+    };
+    const s = m.state;
+    if (isClient && can.clientActions()) {
+      if (s === 'DRAFT') actions.append(confirmButton('Fund ' + money(m.amount_cents) + ' into escrow', '', (b) => run(b, out, async () => { await post('/milestones/' + m.id + '/fund'); toast('Milestone funded.', 'ok'); reload(); })));
+      if (s === 'SUBMITTED') actions.append(act('Approve work', async () => { await post('/milestones/' + m.id + '/approve'); toast('Milestone approved. Release payment when ready.', 'ok'); }));
+      if (s === 'APPROVED') actions.append(confirmButton('Release payment', '', (b) => run(b, out, async () => {
+        const r = await releaseMilestone(m.id);
+        toast('Released: freelancer received ' + money(r.netCents) + ' (platform fee ' + money(r.feeCents) + ').', 'ok', 9000); reload();
+      })));
+      if (s === 'FUNDED') actions.append(confirmButton('Refund to my wallet', 'secondary', (b) => run(b, out, async () => { await post('/milestones/' + m.id + '/refund'); toast('Milestone refunded to your wallet.', 'ok'); reload(); })));
+    }
+    if (isFreelancer && can.freelancerActions() && s === 'FUNDED') actions.append(act('Submit for review', async () => { await post('/milestones/' + m.id + '/submit'); toast('Submitted for client review.', 'ok'); }));
+    if (s === 'DRAFT' && isFreelancer) actions.append(h('span', { class: 'muted small' }, 'Waiting for the client to fund this milestone.'));
+
+    // Dispute
+    let disputeBox = null;
+    if (isParty && ['FUNDED', 'SUBMITTED'].includes(s)) {
+      disputeBox = h('details', null, h('summary', null, 'Open a dispute'),
+        form(field('Reason', h('textarea', { name: 'reason' })), async (fd) => {
+          const reason = String(fd.get('reason') || '').trim();
+          if (!reason) throw new UIError('Explain the reason for the dispute');
+          const d = await post('/disputes/milestones/' + m.id + '/dispute', { reason });
+          memPush('disputes', { id: d.id, milestoneId: m.id, at: d.created_at });
+          toast('Dispute #' + d.id + ' opened. The milestone is now DISPUTED.', 'ok', 9000);
+          reload();
+        }, 'Open dispute'));
+    }
+
+    // Files
+    let files = null;
+    if (isParty || me.role === 'admin') {
+      const list = h('div');
+      const drawList = () => {
+        const known = memGet('files').filter((f) => String(f.milestoneId) === String(m.id));
+        clear(list).append(table(['File', 'Name', 'Type', { t: 'Size', cls: 'num' }, ''], known.map((f) => {
+          const b = h('button', { type: 'button', class: 'secondary' }, 'Download');
+          b.addEventListener('click', () => run(b, null, () => downloadFile(f.id, f.name)));
+          return h('tr', null, td('#' + f.id), td(f.name), td(f.mime || '-'), td(f.size != null ? Math.ceil(f.size / 1024) + ' KB' : '-', 'num'), td(b));
+        }), 'No files uploaded from this tab. Use a file ID below to fetch others.'));
+      };
+      drawList();
+      const fileInput = h('input', { type: 'file', name: 'file', accept: '.png,.jpg,.jpeg,.gif,.pdf,image/png,image/jpeg,image/gif,application/pdf' });
+      const up = form(field('Upload deliverable (PNG, JPEG, GIF or PDF, max 10 MB)', fileInput), async (fd, out2, f) => {
+        const file = fileInput.files[0];
+        if (!file) throw new UIError('Choose a file first');
+        if (file.size > MAX_UPLOAD) throw new UIError('File is larger than 10 MB');
+        if (!UPLOAD_EXT.test(file.name)) throw new UIError('Only PNG, JPEG, GIF or PDF files are accepted');
+        const body = new FormData(); body.append('file', file, file.name);
+        const r = await api('/files/milestones/' + m.id + '/files', { method: 'POST', form: body });
+        memPush('files', { id: r.id, milestoneId: m.id, name: r.original_name, mime: r.mime, size: Number(r.size_bytes) });
+        f.reset(); drawList(); okBox(out2, 'Uploaded as file #' + r.id + '.');
+      }, 'Upload');
+      const byId = form(h('div', { class: 'row' }, field('Fetch a file by ID', input('fid', { inputmode: 'numeric' }))), async (fd, out2) => {
+        const fid = idOf(fd.get('fid'), 'File ID');
+        const meta = await get('/files/' + fid + '/meta');
+        const b = h('button', { type: 'button', class: 'secondary' }, 'Download');
+        b.addEventListener('click', () => run(b, out2, () => downloadFile(meta.id, meta.original_name)));
+        clear(out2).append(h('div', { class: 'msg info' }, 'File #', String(meta.id), ': ', meta.original_name, ' (', meta.mime || '?', ', ', String(Math.ceil(Number(meta.size_bytes) / 1024)), ' KB) on milestone #', String(meta.milestone_id), ' uploaded ', when(meta.created_at), ' '), b);
+      }, 'Look up');
+      files = h('details', null, h('summary', null, 'Files'), list, up, byId);
+    }
+
+    return h('div', { class: 'milestone' },
+      h('div', { class: 'head' }, h('strong', null, '#', String(m.id), ' ', m.title), h('span', null, money(m.amount_cents)), stateBadge(s)),
+      actions, out, files, disputeBox);
+  }
+
+  function messagesCard(contractId, canSend) {
+    const box = h('div', { class: 'chat', 'aria-live': 'polite' });
+    const load = async () => {
+      const rows = await get('/contracts/' + contractId + '/messages');
+      clear(box);
+      if (!rows.length) box.append(h('p', { class: 'muted' }, 'No messages yet.'));
+      for (const m of rows) {
+        box.append(h('div', { class: 'm' + (String(m.sender_id) === String(me.id) ? ' mine' : '') },
+          h('div', { class: 'who' }, userLabel(m.sender_id), ' · ', when(m.created_at)),
+          h('div', { class: 'body' }, String(m.body ?? ''))));
+      }
+      box.scrollTop = box.scrollHeight;
+    };
+    const refreshBtn = h('button', { type: 'button', class: 'secondary' }, 'Refresh');
+    const err = h('div');
+    refreshBtn.addEventListener('click', () => run(refreshBtn, err, load));
+    const c = card('Messages', box, err, refreshBtn);
+    if (canSend) {
+      c.append(form(field('Message', h('textarea', { name: 'body', maxlength: 5000 })), async (fd, out, f) => {
+        const body = String(fd.get('body') || '').trim();
+        if (!body) throw new UIError('Type a message');
+        await post('/contracts/' + contractId + '/messages', { body });
+        f.reset(); await load();
+      }, 'Send'));
+    } else {
+      c.append(note('Read-only: only the client and freelancer on this contract can post messages.'));
+    }
+    run(null, err, load);
+    return c;
+  }
+
+  // ----- Wallet -----
+  VIEWS.wallet = async () => {
+    const w = await get('/wallet');
+    const ledger = table(['ID', 'Type', { t: 'Amount', cls: 'num' }, 'Reference', 'When'],
+      w.ledger.map((l) => h('tr', null, td('#' + l.id), td(l.kind), td(money(l.amount_cents), 'num ' + (Number(l.amount_cents) < 0 ? 'neg' : 'pos')), td(l.ref || '-'), td(when(l.created_at)))),
+      'No transactions yet.');
+    const withdrawals = memGet('withdrawals');
+
+    const toUser = input('toUserId', { inputmode: 'numeric' });
+    const who = h('span', { class: 'muted small' });
+    toUser.addEventListener('change', () => {
+      clear(who);
+      if (/^[1-9]\d*$/.test(toUser.value.trim())) who.append('Recipient: ', userLabel(toUser.value.trim()));
+    });
+    const transferAmount = input('amount', { inputmode: 'decimal' });
+    const tOut = h('div');
+    const transferBtn = confirmButton('Send transfer', '', (b) => run(b, tOut, async () => {
+      const toUserId = Number(idOf(toUser.value, 'Recipient user ID'));
+      if (String(toUserId) === String(me.id)) throw new UIError('You cannot transfer to yourself');
+      await post('/wallet/transfer', { toUserId, amountCents: toCents(transferAmount.value) });
+      toast('Transfer sent.', 'ok'); rerender();
+    }));
+
+    return h('div', null, h('h2', null, 'Wallet'),
+      h('div', { class: 'grid' },
+        card('Balance', h('div', { class: 'stat' }, money(w.balanceCents))),
+        card('Redeem a promo code', form(field('Code', input('code', { autocomplete: 'off', spellcheck: 'false' })), async (fd) => {
+          const code = String(fd.get('code') || '').trim();
+          if (!code) throw new UIError('Enter a promo code');
+          const r = await post('/wallet/promo/redeem', { code });
+          toast('Promo applied: ' + money(r.creditedCents) + ' credited.', 'ok'); rerender();
+        }, 'Redeem'))),
+      card('Transfer to another user', h('div', { class: 'row' }, field('Recipient user ID', toUser), field('Amount ($)', transferAmount)), who, h('div', null, transferBtn), tOut),
+      card('Request a withdrawal',
+        note('The amount leaves your balance now and waits as PENDING until a platform admin approves it.'),
+        form(field('Amount ($)', input('amount', { inputmode: 'decimal' })), async (fd, out, f) => {
+          const d = await post('/wallet/withdrawals', { amountCents: toCents(fd.get('amount')) });
+          memPush('withdrawals', { id: d.id, amount: d.amount_cents, status: d.status, at: d.created_at });
+          f.reset(); toast('Withdrawal #' + d.id + ' requested (' + d.status + ').', 'ok'); rerender();
+        }, 'Request withdrawal'),
+        withdrawals.length ? h('div', null, h('h3', null, 'Requested from this tab'), table(['ID', { t: 'Amount', cls: 'num' }, 'Status at request', 'When'],
+          withdrawals.map((x) => h('tr', null, td('#' + x.id), td(money(x.amount), 'num'), td(x.status), td(when(x.at)))))) : null),
+      card('Recent ledger (last 50)', ledger));
+  };
+
+  // ----- Disputes -----
+  VIEWS.disputes = async () => {
+    const page = h('div', null, h('h2', null, 'Disputes'),
+      note('The API has no endpoint that lists disputes, so disputes are looked up by ID. Disputes you open from a contract are remembered in this tab.'));
+    const mine = memGet('disputes');
+    if (mine.length) page.append(card('Disputes opened from this tab', table(['Dispute', 'Milestone', 'Opened'], mine.map((d) => h('tr', null, td('#' + d.id), td('#' + d.milestoneId), td(when(d.at)))))));
+
+    page.append(card('Add evidence to a dispute', form([
+      field('Dispute ID', input('did', { inputmode: 'numeric' })),
+      field('Evidence note', h('textarea', { name: 'note' }))
+    ], async (fd, out, f) => {
+      const did = idOf(fd.get('did'), 'Dispute ID');
+      const n = String(fd.get('note') || '').trim();
+      if (!n) throw new UIError('Write an evidence note');
+      const r = await post('/disputes/' + did + '/evidence', { note: n });
+      f.reset(); okBox(out, 'Evidence #' + r.id + ' added to dispute #' + did + '.');
+    }, 'Add evidence')));
+
+    if (me.role !== 'arbitrator' && me.role !== 'admin') {
+      page.append(card('Open a dispute', note('Open a dispute from the milestone on the contract page, so it is tied to the right milestone.'), can.contracts() ? h('a', { href: '#/contracts' }, 'Go to contracts') : null));
+    }
+
+    if (can.reviewDisputes()) {
+      const result = h('div');
+      page.append(card('Review a dispute' + (me.role === 'arbitrator' ? ' assigned to you' : ''),
+        form(field('Dispute ID', input('did', { inputmode: 'numeric' })), async (fd) => {
+          const did = idOf(fd.get('did'), 'Dispute ID');
+          const ev = await get('/disputes/' + did + '/evidence');
+          clear(result).append(
+            h('h3', null, 'Evidence for dispute #', did),
+            table(['ID', 'From', 'Note', 'When'], ev.map((e) => h('tr', null, td('#' + e.id), td(userLabel(e.user_id)), td(e.note || ''), td(when(e.created_at)))), 'No evidence submitted.'),
+            h('h3', null, 'Resolve'),
+            form([
+              field('Outcome', h('select', { name: 'outcome' }, h('option', { value: 'refund' }, 'Refund the escrow to the client'), h('option', { value: 'release' }, 'Release the escrow to the freelancer'))),
+              field('Resolution', h('textarea', { name: 'resolution' }))
+            ], async (fd2, out2) => {
+              const resolution = String(fd2.get('resolution') || '').trim();
+              if (!resolution) throw new UIError('Write the resolution');
+              const r = await post('/disputes/' + did + '/resolve', { resolution, outcome: fd2.get('outcome') });
+              const st = r && r.milestone && r.milestone.state ? ' Milestone is now ' + r.milestone.state + '.' : '';
+              okBox(out2, 'Dispute #' + did + ' resolved (' + fd2.get('outcome') + ').' + st + ' A dispute can only be settled once.');
+            }, 'Resolve dispute'));
+        }, 'Load evidence'), result));
+
+      const msgs = h('div');
+      page.append(card('Read a contract\'s messages', note('Admins, and an arbitrator assigned to a dispute on that contract, can read its message history. Posting is limited to the parties.'),
+        form(field('Contract ID', input('cid', { inputmode: 'numeric' })), async (fd) => {
+          clear(msgs).append(messagesCard(idOf(fd.get('cid'), 'Contract ID'), false));
+        }, 'Load messages'), msgs));
+    }
+    return page;
+  };
+
+  // ----- Agency -----
+  VIEWS.agency = async () => {
+    const page = h('div', null, h('h2', null, 'Agency'));
+    const showAgency = async (agencyId, container, manage) => {
+      const [members, wallet] = await Promise.all([get('/agencies/' + agencyId + '/members'), get('/agencies/' + agencyId + '/wallet').catch((e) => ({ error: errMsg(e) }))]);
+      clear(container).append(
+        h('div', { class: 'grid' }, card('Agency #' + agencyId + ' wallet', h('div', { class: 'stat' }, wallet.error ? '-' : money(wallet.balanceCents)), wallet.error ? h('div', { class: 'msg error' }, wallet.error) : null)),
+        card('Members', table(['ID', 'Name', 'Email', 'Role'], members.map((u) => h('tr', null, td('#' + u.id), td(u.full_name), td(u.email), td(h('span', { class: 'badge role' }, u.role)))), 'No members.')));
+      if (manage) {
+        container.append(card('Invite a member', note('The user must already have a TrustLane account. They are added to this agency immediately and their current sessions are refreshed.'),
+          form(field('Email', input('email', { type: 'email' })), async (fd, out, f) => {
+            const email = String(fd.get('email') || '').trim();
+            if (!email) throw new UIError('Enter an email');
+            await post('/agencies/' + agencyId + '/invites', { email });
+            f.reset(); okBox(out, email + ' was added to the agency.');
+            await showAgency(agencyId, container, manage);
+          }, 'Invite')));
+      }
+    };
+    if (me.agency_id != null) {
+      const box = h('div');
+      page.append(h('p', { class: 'muted' }, 'Your agency: #', String(me.agency_id)), box);
+      await showAgency(String(me.agency_id), box, me.role === 'agency_manager');
+    }
+    if ((me.role === 'agency_manager' && me.agency_id == null) || me.role === 'admin') {
+      page.append(card('Create an agency', me.role === 'admin' ? note('Creating an agency also assigns you to it.') : null,
+        form(field('Agency name', input('name', { maxlength: 200 })), async (fd) => {
+          const name = String(fd.get('name') || '').trim();
+          if (!name) throw new UIError('Enter a name');
+          const a = await post('/agencies', { name });
+          toast('Agency #' + a.id + ' created.', 'ok');
+          await loadMe(); renderNav(); rerender(); // token_version was bumped; the API client refreshes automatically
+        }, 'Create agency')));
+    }
+    if (me.role === 'admin') {
+      const box = h('div');
+      page.append(card('Look up an agency (admin)', form(field('Agency ID', input('aid', { inputmode: 'numeric' })), async (fd) => {
+        await showAgency(idOf(fd.get('aid'), 'Agency ID'), box, false);
+      }, 'Load')), box);
+    }
+    return page;
+  };
+
+  // ----- Admin -----
+  VIEWS.admin = async (tab) => {
+    const tabs = [['users', 'Users'], ['fees', 'Fees'], ['withdrawals', 'Withdrawals'], ['audit', 'Audit log']];
+    const active = tabs.some((t) => t[0] === tab) ? tab : 'users';
+    const bar = h('div', { class: 'tabs' }, tabs.map(([k, l]) => {
+      const b = h('button', { type: 'button', class: k === active ? 'active' : '' }, l);
+      b.addEventListener('click', () => { location.hash = '#/admin/' + k; });
+      return b;
+    }));
+    return h('div', null, h('h2', null, 'Admin'), bar, await ADMIN[active]());
+  };
+
+  const ADMIN = {
+    async users() {
+      const users = await get('/admin/users');
+      const filter = input('filter', { type: 'search', placeholder: 'Filter by name, email or role' });
+      const tbody = h('tbody');
+      const draw = () => {
+        const f = filter.value.trim().toLowerCase();
+        clear(tbody);
+        for (const u of users) {
+          if (f && ![u.email, u.full_name, u.role, String(u.id)].some((x) => String(x || '').toLowerCase().includes(f))) continue;
+          const sel = h('select', { 'aria-label': 'Role for ' + u.email }, ROLES.map((r) => h('option', { value: r }, r)));
+          sel.value = u.role;
+          const out = h('div');
+          const self = String(u.id) === String(me.id);
+          const save = confirmButton('Save role', 'secondary', (b) => run(b, out, async () => {
+            if (sel.value === u.role) throw new UIError('Role unchanged');
+            const r = await patch('/admin/users/' + u.id, { role: sel.value });
+            if (!r) throw new UIError('User not found');
+            u.role = r.role;
+            okBox(out, 'Now ' + r.role + '. Their existing tokens were revoked.');
+            if (self) { await loadMe(); renderNav(); rerender(); }
+          }));
+          tbody.append(h('tr', null, td('#' + u.id), td(u.full_name), td(u.email), td(u.agency_id != null ? '#' + u.agency_id : '-'), td(when(u.created_at)),
+            td(h('div', { class: 'row' }, sel, h('div', { class: 'fit' }, save)), null), td(out)));
+          if (self) tbody.lastChild.children[1].append(' (you)');
+        }
+      };
+      filter.addEventListener('input', draw);
+      draw();
+      return card('Users (' + users.length + ')', note('Changing a role bumps the user\'s token version, which signs them out everywhere immediately.'), filter,
+        h('table', null, h('thead', null, h('tr', null, ['ID', 'Name', 'Email', 'Agency', 'Joined', 'Role', ''].map((x) => h('th', null, x)))), tbody));
+    },
+    async fees() {
+      const pct = input('pct', { inputmode: 'decimal', placeholder: '10' });
+      const out = h('div');
+      const btn = confirmButton('Update platform fee', '', (b) => run(b, out, async () => {
+        const s = pct.value.trim();
+        if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) throw new UIError('Enter a percentage like 10 or 7.5');
+        const [w, f = ''] = s.split('.');
+        const bps = Number(w) * 100 + Number((f + '00').slice(0, 2));
+        if (bps > 10000) throw new UIError('Fee cannot exceed 100%');
+        const r = await patch('/admin/fees', { feeBps: bps });
+        okBox(out, 'Platform fee is now ' + (r.fee_bps / 100) + '% (' + r.fee_bps + ' basis points). It applies to future milestone releases.');
+      }));
+      return card('Platform fee', note('The API has no endpoint to read the current fee (the seed default is 10%). The fee is taken from each milestone release.'),
+        field('New fee (%)', pct), btn, out);
+    },
+    async withdrawals() {
+      const wid = input('wid', { inputmode: 'numeric' });
+      const out = h('div');
+      const btn = confirmButton('Approve withdrawal', '', (b) => run(b, out, async () => {
+        const r = await post('/admin/withdrawals/' + idOf(wid.value, 'Withdrawal ID') + '/approve');
+        if (!r) throw new UIError('Withdrawal not found');
+        okBox(out, 'Withdrawal #' + r.id + ' for ' + money(r.amount_cents) + ' is now ' + r.status + '.');
+      }));
+      return card('Approve a withdrawal', note('The API has no endpoint that lists pending withdrawals, so approve by ID (users see their ID when they request one).'),
+        field('Withdrawal ID', wid), btn, out);
+    },
+    async audit() {
+      const rows = await get('/admin/audit');
+      const filter = input('filter', { type: 'search', placeholder: 'Filter by action, detail, user or IP' });
+      const tbody = h('tbody');
+      const draw = () => {
+        const f = filter.value.trim().toLowerCase();
+        clear(tbody);
+        for (const a of rows) {
+          if (f && ![a.action, a.detail, a.ip, String(a.user_id)].some((x) => String(x || '').toLowerCase().includes(f))) continue;
+          tbody.append(h('tr', null, td('#' + a.id), td(when(a.created_at)), td(a.user_id != null ? userLabel(a.user_id) : '-'), td(a.action), td(a.detail || ''), td(a.ip || '')));
+        }
+      };
+      filter.addEventListener('input', draw);
+      draw();
+      const refresh = h('button', { type: 'button', class: 'secondary' }, 'Refresh');
+      refresh.addEventListener('click', rerender);
+      return card('Audit log (latest 200)', h('div', { class: 'row' }, filter, h('div', { class: 'fit' }, refresh)),
+        h('table', null, h('thead', null, h('tr', null, ['ID', 'When', 'User', 'Action', 'Detail', 'IP'].map((x) => h('th', null, x)))), tbody));
+    }
+  };
+
+  // ----- Profile -----
+  VIEWS.profile = async () => {
+    await loadMe();
+    const fullName = input('fullName', { maxlength: 200 }); fullName.value = me.full_name || '';
+    const bio = h('textarea', { name: 'bio', maxlength: 2000 }); bio.value = me.bio || '';
+    const lookupOut = h('div');
+    return h('div', null, h('h2', null, 'Profile'),
+      card('Account', h('table', null, h('tbody', null,
+        h('tr', null, h('th', null, 'User ID'), td('#' + me.id)),
+        h('tr', null, h('th', null, 'Email'), td(me.email)),
+        h('tr', null, h('th', null, 'Role'), td(h('span', { class: 'badge role' }, me.role))),
+        h('tr', null, h('th', null, 'Agency'), td(me.agency_id != null ? '#' + me.agency_id : '-'))))),
+      card('Edit profile', note('Only your name and bio can be changed here. Role and email changes go through an admin.'),
+        form([field('Full name', fullName), field('Bio', bio)], async (fd, out) => {
+          const name = String(fd.get('fullName') || '').trim();
+          if (!name) throw new UIError('Name cannot be empty');
+          me = await patch('/me', { fullName: name, bio: String(fd.get('bio') || '') });
+          renderUserChip(); okBox(out, 'Profile saved.');
+        }, 'Save')),
+      card('Look up a user', form(field('User ID', input('uid', { inputmode: 'numeric' })), async (fd) => {
+        const u = await get('/users/' + idOf(fd.get('uid'), 'User ID'));
+        clear(lookupOut).append(h('div', { class: 'msg info' }, '#' + u.id + ' ' + u.full_name + ' (' + u.role + ')'));
+      }, 'Look up'), lookupOut));
+  };
+
+  // ---------------------------------------------------------------------------
+  // Settings + health
+  // ---------------------------------------------------------------------------
+  async function checkHealth() {
+    const b = $('health');
+    b.className = 'badge'; b.textContent = 'API: checking...';
+    const banner = $('banner');
+    const setBanner = (cls, ...parts) => { banner.className = 'warn' + (cls ? ' ' + cls : ''); clear(banner).append(...parts, ' Educational project, synthetic data, run on localhost only.'); };
+    try {
+      const r = await fetch(new URL(apiBase).origin + '/health', { cache: 'no-store', credentials: 'omit' });
+      const d = await r.json();
+      const build = String(d && d.build ? d.build : 'unknown');
+      if (build === 'hardened') {
+        b.className = 'badge ok'; b.textContent = 'API: hardened';
+        setBanner('ok', h('strong', null, 'Hardened build'), ' (the API at ' + apiBase + ' reports build "hardened").');
+      } else if (/^vulnerable/.test(build)) {
+        b.className = 'badge err'; b.textContent = 'API: ' + build;
+        setBanner('err', h('strong', null, 'VULNERABLE build'), ' (the API at ' + apiBase + ' reports build "' + build + '"). It is intentionally insecure: use it only to compare against the hardened build.');
+      } else {
+        b.className = 'badge err'; b.textContent = 'API: ' + build + ' build';
+        setBanner('', h('strong', null, 'Unknown build'), ' (the API at ' + apiBase + ' reports build "' + build + '").');
+      }
+    } catch (e) {
+      b.className = 'badge err'; b.textContent = 'API: unreachable';
+      setBanner('', h('strong', null, 'API not reachable'), ' at ' + apiBase + '. Start a backend or change the API in Settings.');
+    }
+  }
+
+  function toggleSettings() {
+    const panel = $('settings');
+    if (!panel.classList.contains('hidden')) { panel.classList.add('hidden'); return; }
+    const base = input('base', { type: 'url', spellcheck: 'false' }); base.value = apiBase;
+    clear(panel).append(h('div', { class: 'card' }, h('h3', null, 'Settings'),
+      form([field('API base URL', base), note('Hardened build: ' + HARDENED_API + ' (default). Vulnerable build: ' + VULNERABLE_API + '. Any other host must also be added to connect-src in this page\'s Content-Security-Policy. Changing the API signs you out.')], async () => {
+        const v = base.value.trim().replace(/\/+$/, '');
+        if (!isValidBase(v)) throw new UIError('Enter a full http(s) URL such as ' + DEFAULT_API);
+        if (v !== apiBase) {
+          if (access) await logout();
+          apiBase = v; localStorage.setItem(LS_API, v);
+        }
+        panel.classList.add('hidden'); checkHealth();
+        toast('API base set to ' + apiBase, 'ok');
+      }, 'Save', (() => {
+        const r = h('button', { type: 'button', class: 'secondary' }, 'Use hardened (4100)');
+        r.addEventListener('click', () => { base.value = HARDENED_API; });
+        const v = h('button', { type: 'button', class: 'secondary' }, 'Use vulnerable (4000)');
+        v.addEventListener('click', () => { base.value = VULNERABLE_API; });
+        return [r, v];
+      })())));
+    panel.classList.remove('hidden');
+  }
+
+  // ---------------------------------------------------------------------------
+  // Boot
+  // ---------------------------------------------------------------------------
+  $('logout').addEventListener('click', logout);
+  $('settingsBtn').addEventListener('click', toggleSettings);
+  window.addEventListener('hashchange', route);
+  checkHealth();
+  (async () => {
+    if (sessionStorage.getItem(SS_REFRESH) && await refreshSession()) {
+      try { await loadMe(); showApp(); return; } catch (e) { /* fall through to login */ }
+    }
+    endSession();
+  })();
+})();
+</script>
+</body>
+</html>
