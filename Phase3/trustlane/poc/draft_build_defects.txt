@@ -1,0 +1,15 @@
+Defects confirmed on the ORIGINAL Phase 3 draft hardened build (trustlane-phase3-hardened.zip as submitted),
+fresh PostgreSQL 16 database loaded with db/schema.sql + seed, JWT_SECRET of 40 chars, 2026-12-16. Local, synthetic data.
+These are the gaps fixed in this revision; compare with poc/evidence_hardened.txt.
+
+GET /me with Origin: https://evil.example              -> HTTP 500 {"error":"internal server error"}      (V10: should be 403)
+POST /wallet/promo/redeem WELCOME10 (Freelancer2) #1    -> HTTP 200 {"ok":true,"creditedCents":"1000"}
+POST /wallet/promo/redeem WELCOME10 (Freelancer2) #2    -> HTTP 200 {"ok":true,"creditedCents":"1000"}      (V13: UNIQUE constraint not shipped)
+POST /wallet/promo/redeem WELCOME10 (Freelancer2) #3    -> HTTP 200 {"ok":true,"creditedCents":"1000"}
+milestone 2: fund -> submit -> approve -> release (Freelancer1 credited 72000)
+POST /disputes/milestones/2/dispute by Freelancer2 (NOT a party), milestone RELEASED
+                                                        -> HTTP 201 {"id":2,"milestone_id":2,"opened_by":5,"arbitrator_id":null,...}   (V03 + V12 + M7)
+POST /milestones/2/refund by Client1                    -> HTTP 200 {"id":2,"state":"REFUNDED"}            (V12: escrow paid out twice)
+GET /wallet (Freelancer1) after the refund              -> {"balanceCents":72000,...}                      (freelancer kept the payout)
+GET /jobs/abc                                           -> no response (connection closed)
+GET /health immediately after                           -> no response: the Node process had exited      (availability)
